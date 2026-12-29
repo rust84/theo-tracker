@@ -1,0 +1,19 @@
+{
+  "name": "@theo/app",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@theo/shared": "workspace:*",
+    "dexie": "^4",
+    "dexie-react-hooks": "^1.1.7"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6",
+    "typescript": "^5",
+    "vitest": "^3"
+  }
+}
