@@ -6,7 +6,7 @@
 
 **Architecture:** Offline-first React PWA writing immutable events to IndexedDB and draining them to a Hono API (Postgres on CNPG, pocket-id passkey auth via HttpOnly cookie sessions). Events are append-only with server-assigned `seq` cursors; deletes and time corrections are tombstone + replacement, so there are no update conflicts. Live updates are SSE (server-side 2s poll).
 
-**Tech Stack:** pnpm workspaces, TypeScript, React 19 + Vite + Tailwind 4, vite-plugin-pwa, Dexie 4, Hono 4, node-postgres, zod 4, Vitest, Playwright, Docker/k8s (kustomize).
+**Tech Stack:** pnpm workspaces, TypeScript, React 19 + Vite + Tailwind 4, vite-plugin-pwa, Dexie 4 + dexie-react-hooks, Hono 4, node-postgres, zod 4, Vitest, Playwright, Docker/k8s (kustomize).
 
 **Spec:** `docs/superpowers/specs/2026-12-29-puppy-tracker-design.md`
 
@@ -15,7 +15,7 @@
 - UK English in all user-facing copy.
 - App display name: **Theo**.
 - No third-party services: app + API + Postgres all self-hosted on the homelab cluster; pocket-id is the only external identity provider.
-- Events are immutable facts; no UPDATE path exists for event rows — deletes and corrections are tombstones/replacements (client UUID ids, append-only).
+- Event facts are immutable; the **only** mutable field is `tombstoned`, flipped solely by the push endpoint's conflict upsert and never cleared. Deletes and corrections are tombstones/replacements (client UUID ids, append-only).
 - Device clock is trusted: `time` comes from the client; the server never adjusts event times.
 - Sync never blocks logging: a log must complete against IndexedDB alone.
 - Logging: four home-screen buttons — Pee / Poo / Ate / Woke; toilet completes with one place tap from `outside | pad | accident` (pad is NOT an accident).
@@ -28,6 +28,7 @@
 
 - **Poo at 00:03 local must count as "today"** (and 23:58 yesterday must not) — badge uses local midnight, not UTC. Pinned: badge boundary test, Task 9.
 - **A tombstoned event must never resurface**, even if a stale pull/SSE replay re-delivers its older non-tombstoned copy after the tombstone arrived. Pinned: upsert rule test, Task 6.
+- **Server-side tombstone flips are one-way**: the push upsert sets `tombstoned = true` and never clears it; a re-pushed live copy must not resurrect a row. Pinned: Task 4.
 - **Retried batch pushes must be idempotent** (same ids → same seqs, no duplicate rows) — the offline client retries on flaky connections. Pinned: Task 4.
 - **The outbox drains in `loggedAt` order** so the timeline story order survives sync. Pinned: Task 7.
 - **Out-of-order arrival must not break the timeline**: a partner's phone with clock skew may deliver a future-dated event first; grouping is by event `time`, not arrival. Pinned: Task 9.
@@ -94,15 +95,16 @@ it('makeEvent stamps time=loggedAt from now and generates an id', () => {
 **Files:**
 - Create: `packages/api/package.json`, `packages/api/tsconfig.json`, `packages/api/docker-compose.test.yml`
 - Create: `packages/api/src/config.ts`, `packages/api/src/app.ts`, `packages/api/src/index.ts`, `packages/api/src/db.ts`, `packages/api/src/migrate.ts`, `packages/api/src/migrations/001_init.sql`
-- Test: `packages/api/test/migrate.test.ts`, `packages/api/test/config.test.ts`
+- Test: `packages/api/test/migrate.test.ts`, `packages/api/test/config.test.ts`, `packages/api/test/healthz.test.ts`
 
 **Interfaces:**
 - Produces: `createApp(deps: { db: Pool; config: Config }): Hono` (tests inject a real Pool); `runMigrations(db: Pool): Promise<void>`; `loadConfig(env: NodeJS.ProcessEnv): Config` (throws on missing values).
-- `Config` fields: `port, databaseUrl, sessionSecret, householdId ('theo'), householdSubjects: string[], oidcIssuer, oidcClientId, oidcClientSecret, baseUrl, sseTickMs (default 2000), authBypassSubjects: string[]` (empty unless `AUTH_BYPASS_SUBJECTS` set and `NODE_ENV !== 'production'`).
+- `Config` fields: `port, databaseUrl, sessionSecret, householdId ('theo'), householdSubjects: string[], oidcIssuer, oidcClientId, oidcClientSecret, baseUrl, sseTickMs (default 2000), authBypassSubjects: string[]` — bypass subjects are populated only when `AUTH_BYPASS_SUBJECTS` is set **and** `NODE_ENV` is `'test'` or `'development'`; any other `NODE_ENV` (including unset) leaves the bypass empty and the route inert.
 - Test DB: `docker compose -f packages/api/docker-compose.test.yml up -d` → postgres:17-alpine on `localhost:54329`, `DATABASE_URL=postgres://postgres:postgres@localhost:54329/postgres`.
 
 - [ ] **Step 1: Write the failing tests**
-  - `config.test.ts`: `loadConfig` with all required env returns parsed values (`HOUSEHOLD_SUBJECTS='a,b'` → `['a','b']`); missing `SESSION_SECRET` throws.
+  - `config.test.ts`: `loadConfig` with all required env returns parsed values (`HOUSEHOLD_SUBJECTS='a,b'` → `['a','b']`); missing `SESSION_SECRET` throws; `AUTH_BYPASS_SUBJECTS` set with `NODE_ENV` unset (or `'production'`) yields an empty `authBypassSubjects`; set with `'test'` yields the list.
+  - `healthz.test.ts`: `GET /healthz` returns `200 {ok: true}` with no cookie and without touching the database.
   - `migrate.test.ts`: after `runMigrations` on a fresh database, `events` and `households` tables exist; a second `runMigrations` is a no-op (row count in `schema_migrations` unchanged).
 - [ ] **Step 2: Start test DB** `docker compose -f packages/api/docker-compose.test.yml up -d` — Expected: container healthy.
 - [ ] **Step 3: Run** `pnpm -C packages/api test` — Expected: FAIL (modules missing).
@@ -125,7 +127,7 @@ CREATE TABLE IF NOT EXISTS events (
   received_at timestamptz NOT NULL DEFAULT now()
 );
 ```
-`migrate.ts` applies `.sql` files in filename order, recording each in `schema_migrations(filename PRIMARY KEY, applied_at)`; `app.ts` = bare `new Hono()` mounting nothing yet; `index.ts` = `loadConfig(process.env)` → Pool → `runMigrations` → serve on `config.port` (default 8787).
+`migrate.ts` applies `.sql` files in filename order, recording each in `schema_migrations(filename PRIMARY KEY, applied_at)`; `app.ts` = bare `new Hono()` mounting `GET /healthz` → `200 {ok: true}` (no auth, no DB touch — this is the liveness target); `index.ts` = `loadConfig(process.env)` → Pool → `runMigrations` → serve on `config.port` (default 8787).
 - [ ] **Step 5: Run** `pnpm -C packages/api test` — Expected: PASS.
 - [ ] **Step 6: Commit** `git commit -m "api skeleton with config and migrations"`.
 
@@ -167,18 +169,19 @@ it('bypass route sets a session only for listed subjects when enabled')
 
 **Interfaces:**
 - Consumes: `@theo/shared` `eventBatchSchema`; `requireAuth` from Task 3.
-- Produces: `POST /api/events/batch` body `{ events: AppEvent[] }` → `200 { saved: { id: string; seq: number }[] }`. Insert is by `INSERT ... ON CONFLICT (id) DO NOTHING`, then `SELECT id, seq FROM events WHERE id = ANY($1)` — so a retried batch returns the **same** seqs and never duplicates. `author` = cookie subject; `householdId` = `config.householdId`. Invalid body → 400 (zod message). First run also ensures the `households` row exists (`INSERT INTO households (id, members) VALUES ($1, $2) ON CONFLICT DO NOTHING` with `config.householdSubjects`).
+- Produces: `POST /api/events/batch` body `{ events: AppEvent[] }` → `200 { saved: { id: string; seq: number }[] }`. Insert is by `INSERT ... ON CONFLICT (id) DO UPDATE SET tombstoned = true`, then `SELECT id, seq FROM events WHERE id = ANY($1)` — so a retried batch returns the **same** seqs, never duplicates rows, and a tombstoned copy of a known id flips the stored row one-way (a later live copy of the same id never un-tombstones it — the only field the upsert ever touches is `tombstoned`). `author` = cookie subject; `householdId` = `config.householdId`. Invalid body → 400 (zod message). First run also ensures the `households` row exists (`INSERT INTO households (id, members) VALUES ($1, $2) ON CONFLICT DO NOTHING` with `config.householdSubjects`).
 
 - [ ] **Step 1: Write the failing tests** (authed via a cookie signed in-test):
 ```ts
 it('saves a batch and returns per-event seqs')                 // 2 events → saved has both ids, seqs distinct and increasing
 it('is idempotent: re-posting the same batch returns the same seqs and adds no rows')
+it('pushing a tombstoned copy of a known id flips the stored row to tombstoned, one-way')  // re-posting the live copy afterwards leaves it tombstoned
 it('rejects an invalid event with 400', )                      // place: 'garden'
 it('requires auth')                                            // no cookie → 401
 it('stamps author from the session subject')
 ```
 - [ ] **Step 2: Run** `pnpm -C packages/api test` — Expected: FAIL.
-- [ ] **Step 3: Implement** `events.ts` mounting the route with the zod parse + the conflict-do-nothing insert + reselect.
+- [ ] **Step 3: Implement** `events.ts` mounting the route with the zod parse + the tombstoned-only conflict upsert + reselect.
 - [ ] **Step 4: Run** `pnpm -C packages/api test` — Expected: PASS.
 - [ ] **Step 5: Commit** `git commit -m "idempotent batch event push"`.
 
@@ -189,20 +192,22 @@ it('stamps author from the session subject')
 - Test: `packages/api/test/events-pull.test.ts`
 
 **Interfaces:**
-- Produces: `GET /api/events?since=<seq>` → `200 { events: WireEvent[]; cursor: number }` — rows with `seq > since`, ordered by `seq`, **including tombstoned rows**; `cursor` = max seq returned (or `since` when empty). `GET /api/events/stream?since=<seq>` → SSE: every `config.sseTickMs`, if max seq changed, emit `data: {"events":[...],"cursor":N}` for rows beyond the listener's cursor (per-connection cursor advances with each message; `Last-Event-ID` honoured via `since` query param — EventSource can't set headers).
+- Produces: `GET /api/events?since=<seq>` → `200 { events: WireEvent[]; cursor: number }` — rows with `seq > since`, ordered by `seq`, **including tombstoned rows**; `cursor` = max seq returned (or `since` when empty). `GET /api/events/stream?since=<seq>` → SSE: the effective cursor comes from the `Last-Event-ID` header when present, otherwise the `since` query param; every `config.sseTickMs`, emit `data: {"events":[...],"cursor":N}` for rows beyond the listener's cursor when any exist, else emit a `: ping` comment line (keeps idle connections warm through the Cloudflare tunnel; per-connection cursor advances with each message).
 
 - [ ] **Step 1: Write the failing tests**
 ```ts
 it('returns only rows with seq > since, ordered by seq')       // push 3 → GET since=1 → 2 events
 it('includes tombstoned events in pulls')                      // tombstone one → still returned, tombstoned: true
 it('empty range returns cursor == since and no events')
+it('honours the Last-Event-ID header over the query param')    // header 2, query since=0 → first message carries only seq > 2
+it('emits a ping comment on idle ticks')                       // no new rows → stream produces a ': ping' frame
 it('SSE delivers new events within one tick', async () => {    // app built with sseTickMs: 50
   // open GET /api/events/stream?since=0 reading the body stream;
   // after headers, push a new event; expect a chunk containing it within 1000 ms
 })
 ```
 - [ ] **Step 2: Run** — Expected: new tests FAIL.
-- [ ] **Step 3: Implement** — pull is one SELECT; SSE is a `streamSSE` handler with a `setInterval(config.sseTickMs)` query loop (cleared on connection close). Polling is deliberate; NOTIFY/LISTEN is a step-2 optimisation.
+- [ ] **Step 3: Implement** — pull is one SELECT; SSE is a `streamSSE` handler with a `setInterval(config.sseTickMs)` query loop (cleared on connection close): new rows emit a data frame, idle ticks emit `: ping`; the effective cursor is `Last-Event-ID` header first, query param second. Polling is deliberate; NOTIFY/LISTEN is a step-2 optimisation.
 - [ ] **Step 4: Run** `pnpm -C packages/api test` — Expected: PASS.
 - [ ] **Step 5: Commit** `git commit -m "pull-since and SSE event stream"`.
 
@@ -213,17 +218,20 @@ it('SSE delivers new events within one tick', async () => {    // app built with
 - Test: `packages/app/test/db.test.ts`
 
 **Interfaces:**
-- Consumes: `@theo/shared` types; deps `dexie@^4`, `fake-indexeddb` (dev), `vitest`.
+- Consumes: `@theo/shared` types; deps `dexie@^4`, `dexie-react-hooks`, `fake-indexeddb` (dev), `vitest`.
 - Produces:
 ```ts
 export const db: Dexie                       // table 'events', keyPath 'id',
-                                             // index string: 'id, seq, syncState, loggedAt, time, tombstoned'
+                                             // index string: 'id, seq, syncState, loggedAt, time'
+                                             // (no boolean columns — IndexedDB cannot index them; tombstones are filtered in JS,
+                                             //  step 2 may add a numeric mirror column if a query ever needs one)
+export type StoredEvent = AppEvent & { seq?: number; author?: string }   // pending local rows have no seq/author yet
 export function addPendingEvent(e: AppEvent): Promise<void>        // syncState: 'pending'
 export function markSynced(ids: string[], seqs: Record<string, number>): Promise<void>
 export function upsertPulled(events: WireEvent[]): Promise<number> // returns new cursor (max seq seen)
-export function getCursor(): Promise<number>                       // Dexie-mangled meta row or 0
+export function getCursor(): Promise<number>                       // meta row or 0
 export function pendingEvents(): Promise<AppEvent[]>               // ordered by loggedAt ascending
-export function allEvents(): Promise<WireEvent[]>                  // everything, tombstones included
+export function allEvents(): Promise<StoredEvent[]>                // everything, tombstones included
 ```
 - **Upsert rule (the Review Focus pin):** an incoming event overwrites a stored copy only if the incoming `seq` is newer **or** the incoming copy is `tombstoned: true`; a stored tombstone can never be un-tombstoned.
 
@@ -251,7 +259,7 @@ it('getCursor starts at 0 and follows upserts')
 **Interfaces:**
 - Consumes: Task 6 repository functions; `@theo/shared`.
 - Produces (`api.ts`): `postBatch(events: AppEvent[]): Promise<{ saved: { id: string; seq: number }[] }>`, `pullSince(seq: number): Promise<{ events: WireEvent[]; cursor: number }>`, `openStream(since: number, onEvents: (es: WireEvent[]) => void): () => void` (EventSource; returns close). All fetch same-origin `/api/...`; on 401 they `window.location.assign('/auth/login')`.
-- Produces (`sync.ts`): `export async function sync(): Promise<{ pushed: number; pulled: number }>` — push `pendingEvents()` in order via `postBatch`, then `markSynced`, then `pullSince(getCursor())` → `upsertPulled`; and `startLiveUpdates(): () => void` — **calls `sync()` once immediately**, then on `online` and on `visibilitychange` (when visible), and opens the SSE stream from the current cursor.
+- Produces (`sync.ts`): `export async function sync(): Promise<{ pushed: number; pulled: number }>` — push `pendingEvents()` in order via `postBatch`, then `markSynced`, then `pullSince(getCursor())` → `upsertPulled`; and `startLiveUpdates(): () => void` — **calls `sync()` once immediately**, then on `online` and on `visibilitychange` (when visible), and opens the SSE stream from the current cursor. `sync()` and `onEvents` only ever write to Dexie — the UI observes the database through `useLiveQuery` (Task 9); no React state is threaded through the sync engine.
 
 - [ ] **Step 1: Write the failing tests** (mock `fetch` via msw; fake-indexeddb):
 ```ts
@@ -303,15 +311,15 @@ it('wake writes a wake event immediately (no sheet)')
 - Test: `packages/app/test/insights.test.ts`, `packages/app/test/timeline.test.tsx`
 
 **Interfaces:**
-- Consumes: Task 6 `allEvents()`, Task 7 `sync`/`startLiveUpdates`.
+- Consumes: Task 6 `allEvents(): Promise<StoredEvent[]>`, Task 7 `sync`/`startLiveUpdates`; the timeline and badge render from Dexie via `useLiveQuery` (`dexie-react-hooks`), so rows written by pull or SSE appear without any refresh wiring.
 - Produces:
 ```ts
-export function pooedToday(events: WireEvent[], now: Date): boolean
-export function groupEventsByDay(events: WireEvent[], now: Date): { label: string; events: WireEvent[] }[]
+export function pooedToday(events: StoredEvent[], now: Date): boolean
+export function groupEventsByDay(events: StoredEvent[], now: Date): { label: string; events: StoredEvent[] }[]
 // labels: 'Today', 'Yesterday', else UK format 'Mon 29 Dec'; tombstoned excluded; sorted by time desc within group
 ```
-`<Timeline onOpen={(e: WireEvent) => void} />` renders the groups; rows show `HH:MM`, an icon per type, and place colour (`outside` green, `pad` amber, `accident` red). `<EntrySheet event onCorrect={(newTime: string) => void} onDelete={() => void} />`.
-Correction and delete (owned by App handlers, exported as `replaceEventTime(id, newTime: Date)` and `deleteEvent(id)` in `src/events-ui.ts` for tests) write a tombstone for the original **and** a pending replacement (same `type`/`details`, new id, `time` = corrected, `loggedAt` = now) — delete writes the tombstone only.
+`<Timeline onOpen={(e: StoredEvent) => void} />` renders the groups; rows show `HH:MM`, an icon per type, and place colour (`outside` green, `pad` amber, `accident` red). `<EntrySheet event onCorrect={(newTime: string) => void} onDelete={() => void} />`.
+Correction and delete (owned by App handlers, exported as `replaceEventTime(id, newTime: Date)` and `deleteEvent(id)` in `src/events-ui.ts` for tests) tombstone the original by marking the stored row `tombstoned: true` **and `syncState: 'pending'`** — so it drains through the outbox and the push upsert flips the server copy — **and** for a correction additionally write a pending replacement (same `type`/`details`, new id, `time` = corrected, `loggedAt` = now); delete writes the tombstone only.
 
 - [ ] **Step 1: Write the failing tests** — construct dates with local `new Date(2026, 11, 29, h, m)` so the test is timezone-independent:
 ```ts
@@ -323,8 +331,9 @@ it('only poo counts — pee today alone is false')
 it('groups into Today/Yesterday by event time, sorted desc within day')  // wake 06:50, pee 07:10 today; poo accident 21:00 yesterday
 it('excludes tombstoned events')
 it('handles a future-dated event without breaking grouping')      // event at now + 90 minutes lands in Today (clock skew pin)
-it('correction tombstones the original and writes a pending replacement with the new time and same details')
-it('delete tombstones the original and writes no replacement')
+it('correction tombstones the original (pending again, so it drains in the outbox) and writes a pending replacement with the new time and same details')
+it('delete marks the original tombstoned and pending, with no replacement')
+it('timeline re-renders when a pulled event is upserted')          // useLiveQuery render; upsertPulled outside React → entry appears
 ```
 - [ ] **Step 2: Run** — Expected: FAIL.
 - [ ] **Step 3: Implement** `insights.ts` (pure), `Timeline.tsx`, `EntrySheet.tsx` (datetime-local input for correction; Delete button), handlers in `events-ui.ts`; wire into `App.tsx`.
@@ -351,12 +360,12 @@ it('delete tombstones the original and writes no replacement')
 ### Task 11: E2E — log on one device, appears on the other
 
 **Files:**
-- Create: `packages/app/e2e/cross-device.spec.ts`, `packages/app/playwright.config.ts`
+- Create: `packages/app/e2e/cross-device.spec.ts`, `packages/app/e2e/global-setup.ts`, `packages/app/playwright.config.ts`
 - Modify: `packages/api/src/auth.ts` if the bypass route needs a list-based variant (it already takes `authBypassSubjects`)
 
 **Interfaces:**
 - Consumes: Task 3 bypass route; Tasks 4–5 endpoints; Task 10 built app.
-- Playwright config: two `webServer`s — `vite preview` (port 4173, `preview.proxy` sends `/api` and `/auth` to `localhost:8787`) and the API (`tsx src/index.ts`, env: `DATABASE_URL` → the Task 2 test DB, `AUTH_BYPASS_SUBJECTS='alice,bob'`, `SESSION_SECRET='test-secret'`, `HOUSEHOLD_SUBJECTS='alice,bob'`, `OIDC_*` dummies, `SSE_TICK_MS=200`).
+- Playwright config: a `globalSetup` that runs `docker compose -f packages/api/docker-compose.test.yml up -d --wait` so the test database exists before anything connects; two `webServer`s — `vite preview` (port 4173, `preview.proxy` sends `/api` and `/auth` to `localhost:8787`) and the API (`tsx src/index.ts`, env: `DATABASE_URL` → the Task 2 test DB, `NODE_ENV='test'`, `AUTH_BYPASS_SUBJECTS='alice,bob'`, `SESSION_SECRET='test-secret'`, `HOUSEHOLD_SUBJECTS='alice,bob'`, `OIDC_*` dummies, `SSE_TICK_MS=200`).
 
 - [ ] **Step 1: Write the failing test**
 ```ts
@@ -377,7 +386,7 @@ it('delete tombstones the original and writes no replacement')
 
 **Interfaces:**
 - Consumes: the house init-container pattern — **owner supplies the template path from an existing homelab app before this task runs** (recorded in the spec handback); adjust names only: database `theo`, user `theo`, CNPG cluster `postgres`.
-- `api.yaml`: Deployment (image `ghcr.io/OWNER/theo-api`, env from a Secret: `DATABASE_URL` (CNPG service `postgres-rw`), `SESSION_SECRET`, `HOUSEHOLD_SUBJECTS`, `HOUSEHOLD_ID=theo`, `OIDC_ISSUER/CLIENT_ID/CLIENT_SECRET`, `BASE_URL`), liveness on `/api/me` (401 is a healthy response).
+- `api.yaml`: Deployment (image `ghcr.io/OWNER/theo-api`, env from a Secret: `DATABASE_URL` (CNPG service `postgres-rw`), `SESSION_SECRET`, `HOUSEHOLD_SUBJECTS`, `HOUSEHOLD_ID=theo`, `OIDC_ISSUER/CLIENT_ID/CLIENT_SECRET`, `BASE_URL`, `NODE_ENV=production` — pinned so the dev-only bypass route cannot arm even if `AUTH_BYPASS_SUBJECTS` ever leaks into the env), liveness on `/healthz` (always `200`; no auth, no DB touch — Kubernetes probes treat any non-2xx/3xx status, including 401, as a failure).
 - `web.yaml`: nginx serving the built assets; `nginx.conf`: SPA fallback (`try_files $uri /index.html`), `index.html` → `no-cache`, `/assets/` → `immutable, max-age=30d`.
 - `ingress.yaml`: host `theo.<domain>` (owner fills), `/` → `theo-web`, `/api` and `/auth` → `theo-api`, TLS per house pattern.
 
