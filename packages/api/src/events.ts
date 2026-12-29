@@ -1,7 +1,49 @@
 import { eventBatchSchema } from '@theo/shared'
+import type { AppEvent, WireEvent } from '@theo/shared'
 import type { Hono } from 'hono'
+import { streamSSE } from 'hono/streaming'
 import type { Pool } from 'pg'
 import type { Config } from './config'
+
+interface EventRow {
+  id: string
+  household_id: string
+  author: string
+  type: AppEvent['type']
+  time: Date | string
+  logged_at: Date | string
+  tombstoned: boolean
+  details: AppEvent['details'] | null
+  seq: string | number
+}
+
+function isoDate(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString()
+}
+
+function toWireEvent(row: EventRow): WireEvent {
+  const event: WireEvent = {
+    id: row.id,
+    type: row.type,
+    time: isoDate(row.time),
+    loggedAt: isoDate(row.logged_at),
+    tombstoned: row.tombstoned,
+    seq: Number(row.seq),
+    author: row.author,
+    householdId: row.household_id,
+  }
+  if (row.details !== null && row.details !== undefined) {
+    event.details = row.details
+  }
+  return event
+}
+
+function parseCursor(value: string | undefined): number | null {
+  if (value === undefined) return 0
+  if (value.trim() === '') return null
+  const cursor = Number(value)
+  return Number.isSafeInteger(cursor) && cursor >= 0 ? cursor : null
+}
 
 export function registerEventRoutes(app: Hono, deps: { db: Pool; config: Config }): void {
   app.post('/api/events/batch', async (c) => {
@@ -69,5 +111,95 @@ export function registerEventRoutes(app: Hono, deps: { db: Pool; config: Config 
     } finally {
       client.release()
     }
+  })
+
+  app.get('/api/events', async (c) => {
+    const since = parseCursor(c.req.query('since'))
+    if (since === null) return c.json({ error: 'Invalid since cursor' }, 400)
+    const result = await deps.db.query<EventRow>(
+      `SELECT id, household_id, author, type, time, logged_at, tombstoned, details, seq
+       FROM events
+       WHERE household_id = $1 AND seq > $2
+       ORDER BY seq`,
+      [deps.config.householdId, since],
+    )
+    const events = result.rows.map(toWireEvent)
+    const cursor = events.length > 0 ? events[events.length - 1].seq : since
+    return c.json({ events, cursor })
+  })
+
+  app.get('/api/events/stream', (c) => {
+    const since = parseCursor(c.req.header('Last-Event-ID') ?? c.req.query('since'))
+    if (since === null) return c.json({ error: 'Invalid since cursor' }, 400)
+
+    return streamSSE(c, async (stream) => {
+      let cursor = since
+      let interval: ReturnType<typeof setInterval> | undefined
+      let stopped = false
+      let ticking = false
+      let resolveClosed!: () => void
+      const closed = new Promise<void>((resolve) => {
+        resolveClosed = resolve
+      })
+
+      function stop(): void {
+        if (stopped) return
+        stopped = true
+        if (interval !== undefined) clearInterval(interval)
+        c.req.raw.signal.removeEventListener('abort', onRequestAbort)
+        resolveClosed()
+      }
+
+      function onRequestAbort(): void {
+        stop()
+      }
+
+      const tick = async (): Promise<void> => {
+        if (stopped || ticking) return
+        ticking = true
+        try {
+          const result = await deps.db.query<EventRow>(
+            `SELECT id, household_id, author, type, time, logged_at, tombstoned, details, seq
+             FROM events
+             WHERE household_id = $1 AND seq > $2
+             ORDER BY seq`,
+            [deps.config.householdId, cursor],
+          )
+          if (stopped) return
+
+          const events = result.rows.map(toWireEvent)
+          if (events.length === 0) {
+            await stream.write(': ping\n\n')
+            return
+          }
+
+          const nextCursor = events[events.length - 1].seq
+          await stream.writeSSE({
+            data: JSON.stringify({ events, cursor: nextCursor }),
+            id: String(nextCursor),
+          })
+          cursor = nextCursor
+        } catch (error) {
+          if (!stopped) {
+            console.error('Event stream poll failed', error)
+            stop()
+          }
+        } finally {
+          ticking = false
+        }
+      }
+
+      stream.onAbort(stop)
+      interval = setInterval(() => {
+        void tick()
+      }, deps.config.sseTickMs)
+      if (c.req.raw.signal.aborted) {
+        stop()
+      } else {
+        c.req.raw.signal.addEventListener('abort', onRequestAbort, { once: true })
+      }
+
+      await closed
+    })
   })
 }
