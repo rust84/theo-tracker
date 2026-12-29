@@ -378,17 +378,18 @@ it('timeline re-renders when a pulled event is upserted')          // useLiveQue
 - [ ] **Step 3: Fix forward** until green; no production code changes expected beyond what earlier tasks missed.
 - [ ] **Step 4: Commit** `git commit -m "cross-device e2e: log on one phone, visible on the other"`.
 
-### Task 12: Containers + k8s deploy manifests
+### Task 12: Containers + Flux deploy manifests (house app-template pattern)
 
 **Files:**
 - Create: `packages/api/Dockerfile`, `packages/app/Dockerfile`, `packages/app/nginx.conf`
-- Create: `deploy/kustomization.yaml`, `deploy/namespace.yaml`, `deploy/api.yaml`, `deploy/web.yaml`, `deploy/ingress.yaml`, `deploy/db-init.yaml`
+- Create: `deploy/kustomization.yaml`, `deploy/helmrelease.yaml`, `deploy/externalsecret.yaml`, `deploy/ks.yaml` (reference copy for the gitops repo)
 
 **Interfaces:**
-- Consumes: the house init-container pattern — **owner supplies the template path from an existing homelab app before this task runs** (recorded in the spec handback); adjust names only: database `theo`, user `theo`, CNPG cluster `postgres`.
-- `api.yaml`: Deployment (image `ghcr.io/OWNER/theo-api`, env from a Secret: `DATABASE_URL` (CNPG service `postgres-rw`), `SESSION_SECRET`, `HOUSEHOLD_SUBJECTS`, `HOUSEHOLD_ID=theo`, `OIDC_ISSUER/CLIENT_ID/CLIENT_SECRET`, `BASE_URL`, `NODE_ENV=production` — pinned so the dev-only bypass route cannot arm even if `AUTH_BYPASS_SUBJECTS` ever leaks into the env), liveness on `/healthz` (always `200`; no auth, no DB touch — Kubernetes probes treat any non-2xx/3xx status, including 401, as a failure).
-- `web.yaml`: nginx serving the built assets; `nginx.conf`: SPA fallback (`try_files $uri /index.html`), `index.html` → `no-cache`, `/assets/` → `immutable, max-age=30d`.
-- `ingress.yaml`: host `theo.<domain>` (owner fills), `/` → `theo-web`, `/api` and `/auth` → `theo-api`, TLS per house pattern.
+- Consumes: the house GitOps pattern — template: `/home/russell/repos/k8s-gitops/kubernetes/apps/home/home-assistant/app/` (bjw-s `app-template` HelmRelease + ExternalSecret + `postgres-init` initContainer). Copy shapes, change names: app `theo`, namespace `home`, database `theo` on the shared CNPG cluster `postgres` (service `postgres-rw.database.svc.cluster.local`).
+- `helmrelease.yaml`: `chartRef` = OCIRepository `app-template` (`flux-system`); controllers `api` (image `ghcr.io/rust84/theo-api`, port 8787, `envFrom: theo-secret`, `NODE_ENV=production` pinned so the dev-only bypass route cannot arm even if `AUTH_BYPASS_SUBJECTS` ever leaks into the env; liveness + readiness on `/healthz` — Kubernetes probes treat any non-2xx/3xx status, including 401, as a failure) and `web` (image `ghcr.io/rust84/theo-web`, port 80, liveness `/`); `initContainers.init-db` = `ghcr.io/home-operations/postgres-init:17` with `envFrom: theo-secret`; image tags initially `main`, owner pins digests per house convention after first publish. `route`: hostname `theo.${SECRET_DOMAIN}`, parentRef `envoy-external` (namespace `network` — the Cloudflare-tunnel path); rules: path prefixes `/api` and `/auth` → the api service, fallback rule → web.
+- `externalsecret.yaml`: ExternalSecret (`ClusterSecretStore: onepassword`, `creationPolicy: Owner`) targeting `theo-secret`; template keys: app env (`DATABASE_URL: 'postgresql://{{ .POSTGRES_USER }}:{{ .POSTGRES_PASS }}@postgres-rw.database.svc.cluster.local/theo'`, `SESSION_SECRET`, `HOUSEHOLD_SUBJECTS`, `HOUSEHOLD_ID: theo`, `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `BASE_URL`) and postgres-init keys (`INIT_POSTGRES_DBNAME: theo`, `INIT_POSTGRES_HOST: postgres-rw.database.svc.cluster.local`, `INIT_POSTGRES_USER`, `INIT_POSTGRES_PASS`, `INIT_POSTGRES_SUPER_PASS`); `dataFrom` extracts the `theo` and `cloudnative-pg-superuser` 1Password items (owner creates the `theo` item once, as with other apps).
+- `web.yaml` (nginx) is folded into the `web` controller; `nginx.conf`: SPA fallback (`try_files $uri /index.html`), `index.html` → `no-cache`, `/assets/` → `immutable, max-age=30d`.
+- `ks.yaml` is a reference Flux Kustomization; wiring it into `k8s-gitops/kubernetes/apps/` and applying to the cluster stays the owner's change in that repo, per GitOps.
 
 - [ ] **Step 1: Write Dockerfiles** (multi-stage: pnpm build → runtime images; api runs `node dist/index.js`; web copies `dist/` + `nginx.conf` into nginx:alpine).
 - [ ] **Step 2: Verify the web image serves the SPA**
@@ -397,8 +398,8 @@ docker build -t theo-web -f packages/app/Dockerfile .
 docker run -d -p 8080:80 theo-web && curl -s localhost:8080/ | grep -o '<title>Theo</title>' && curl -s -o /dev/null -w '%{http_code}' localhost:8080/timeline
 ```
 Expected: title found; second curl `200` (SPA fallback). Then stop the container.
-- [ ] **Step 3: Write the kustomize manifests** copying the house init-container DB pattern for cluster `postgres`, database `theo`.
-- [ ] **Step 4: Verify** `kubectl apply --dry-run=client -k deploy/` — Expected: renders without error.
+- [ ] **Step 3: Write the Flux manifests** copying the template shapes for app `theo`, namespace `home`, database `theo` on cluster `postgres`.
+- [ ] **Step 4: Verify** — extract the values (`yq '.spec.values' deploy/helmrelease.yaml > /tmp/theo-values.yaml`) and render `helm template theo oci://ghcr.io/bjw-s-labs/helm/app-template -f /tmp/theo-values.yaml` (chart version from the `app-template` OCIRepository in k8s-gitops if reachable, else latest). Expected: renders the `api` and `web` Deployments with the `init-db` initContainer and an HTTPRoute carrying the `/api`, `/auth` path rules — without error.
 - [ ] **Step 5: Commit** `git commit -m "containers and k8s deploy manifests"`.
 
 ### Task 13: CI — build and publish images
@@ -407,7 +408,7 @@ Expected: title found; second curl `200` (SPA fallback). Then stop the container
 - Create: `.github/workflows/build.yml`
 
 **Interfaces:**
-- Produces: on push to `main` and on tags `v*`, a workflow that runs `pnpm -r test`, then builds/pushes `ghcr.io/OWNER/theo-api` and `ghcr.io/OWNER/theo-web` (docker/build-push-action, `GITHUB_TOKEN` registry auth). Owner sets `OWNER` and ensures the cluster can pull (house convention).
+- Produces: on push to `main` and on tags `v*`, a workflow that runs `pnpm -r test`, then builds/pushes `ghcr.io/rust84/theo-api` and `ghcr.io/rust84/theo-web` (docker/build-push-action, `GITHUB_TOKEN` registry auth). Cluster pulls from ghcr.io follow the house convention (owner confirms the pull secret).
 
 - [ ] **Step 1: Write the workflow** (test job → two build jobs, paths per package so unchanged packages skip rebuild).
 - [ ] **Step 2: Verify** `pnpm -r test` locally — Expected: PASS (the workflow's same command).
