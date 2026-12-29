@@ -7,6 +7,8 @@ export const SESSION_COOKIE = 'theo_session'
 export const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60
 
 const STATE_TTL_MS = 10 * 60 * 1000
+// Single-instance API: bound pending login states and evict-oldest when full.
+const MAX_PENDING_STATES = 1000
 const states = new Map<string, number>()
 const discoveryCache = new Map<string, Promise<OidcDiscovery>>()
 
@@ -25,20 +27,12 @@ function callbackUrl(config: Config): string {
   return `${config.baseUrl.replace(/\/+$/, '')}/auth/callback`
 }
 
-function pruneStates(now = Date.now()): void {
-  for (const [state, issuedAt] of states) {
-    if (now - issuedAt >= STATE_TTL_MS) states.delete(state)
-  }
-}
-
 function consumeState(state: string): boolean {
-  const now = Date.now()
-  pruneStates(now)
   const issuedAt = states.get(state)
-  if (issuedAt === undefined || now - issuedAt >= STATE_TTL_MS) return false
+  if (issuedAt === undefined) return false
 
   states.delete(state)
-  return true
+  return Date.now() - issuedAt < STATE_TTL_MS
 }
 
 async function discover(config: Config): Promise<OidcDiscovery> {
@@ -160,12 +154,18 @@ export function registerAuthRoutes(app: Hono, config: Config): void {
       authorize.searchParams.set('response_type', 'code')
       authorize.searchParams.set('scope', 'openid')
 
-      pruneStates()
+      // Evict-oldest keeps this single-instance map bounded under login floods.
+      while (states.size >= MAX_PENDING_STATES) {
+        const oldestState = states.keys().next().value
+        if (oldestState === undefined) break
+        states.delete(oldestState)
+      }
       const state = randomBytes(32).toString('base64url')
       states.set(state, Date.now())
       authorize.searchParams.set('state', state)
       return c.redirect(authorize.toString(), 302)
-    } catch {
+    } catch (error) {
+      console.error('OIDC login discovery/authorize redirect failed', error)
       return c.text('OIDC discovery failed', 502)
     }
   })
@@ -210,7 +210,8 @@ export function registerAuthRoutes(app: Hono, config: Config): void {
 
       setSessionCookie(c, sub, config.sessionSecret)
       return c.redirect('/', 302)
-    } catch {
+    } catch (error) {
+      console.error('OIDC token exchange/userinfo failed', error)
       return c.text('OIDC callback failed', 502)
     }
   })
@@ -220,13 +221,15 @@ export function registerAuthRoutes(app: Hono, config: Config): void {
     return c.redirect('/', 302)
   })
 
-  app.get('/auth/bypass', (c) => {
-    const sub = c.req.query('sub')
-    if (!sub || !config.authBypassSubjects.includes(sub)) return c.text('Forbidden', 403)
+  if (config.authBypassSubjects.length > 0) {
+    app.get('/auth/bypass', (c) => {
+      const sub = c.req.query('sub')
+      if (!sub || !config.authBypassSubjects.includes(sub)) return c.text('Forbidden', 403)
 
-    setSessionCookie(c, sub, config.sessionSecret)
-    return c.redirect('/', 302)
-  })
+      setSessionCookie(c, sub, config.sessionSecret)
+      return c.redirect('/', 302)
+    })
+  }
 
   const requireApiAuth = requireAuth(config)
   app.use('/api/*', async (c, next) => {

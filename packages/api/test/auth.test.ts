@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app'
 import type { Config } from '../src/config'
 import { startStubIdp, type StubIdp } from './stub-idp'
@@ -132,6 +132,33 @@ it('callback exchanges code and sets the session cookie', async () => {
   expect(await me.json()).toEqual({ sub: 'alice' })
 })
 
+it('callback rejects state replay without a cookie', async () => {
+  const app = makeApp()
+  const state = await beginLogin(app)
+  const callbackPath = `/auth/callback?code=code-1&state=${encodeURIComponent(state)}`
+  const first = await app.request(callbackPath)
+  expect(first.status).toBe(302)
+
+  const replay = await app.request(callbackPath)
+  expect(replay.status).toBe(400)
+  expect(replay.headers.get('set-cookie')).toBeNull()
+})
+
+it('callback rejects state at the 10-minute expiry boundary', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(0)
+  try {
+    const app = makeApp()
+    const state = await beginLogin(app)
+    now.mockReturnValue(10 * 60 * 1000)
+
+    const response = await app.request(`/auth/callback?code=code-1&state=${encodeURIComponent(state)}`)
+    expect(response.status).toBe(400)
+    expect(response.headers.get('set-cookie')).toBeNull()
+  } finally {
+    now.mockRestore()
+  }
+})
+
 it('callback rejects a subject outside the household with 403 and no cookie', async () => {
   const app = makeApp()
   const state = await beginLogin(app)
@@ -170,7 +197,7 @@ it('bypass route sets a session only for listed subjects when enabled', async ()
   expect(denied.headers.get('set-cookie')).toBeNull()
 
   const disabled = await makeApp({ authBypassSubjects: [] }).request('/auth/bypass?sub=alice')
-  expect(disabled.status).toBe(403)
+  expect(disabled.status).toBe(404)
   expect(disabled.headers.get('set-cookie')).toBeNull()
 })
 
@@ -185,4 +212,26 @@ it('logout clears the session cookie', async () => {
   expect(cookie).toContain('SameSite=Lax')
   expect(cookie).toContain('Path=/')
   expect(cookie).toContain('Max-Age=0')
+})
+
+it('login state map evicts the oldest entry at the cap', async () => {
+  vi.resetModules()
+  try {
+    const { createApp: createFreshApp } = await import('../src/app')
+    const app = createFreshApp({ db, config })
+    const firstLogin = await app.request('/auth/login')
+    expect(firstLogin.status).toBe(302)
+    const firstState = new URL(firstLogin.headers.get('location')!).searchParams.get('state')!
+
+    for (let i = 0; i < 1000; i += 1) {
+      const response = await app.request('/auth/login')
+      expect(response.status).toBe(302)
+    }
+
+    const oldest = await app.request(`/auth/callback?code=code-1&state=${encodeURIComponent(firstState)}`)
+    expect(oldest.status).toBe(400)
+    expect(oldest.headers.get('set-cookie')).toBeNull()
+  } finally {
+    vi.resetModules()
+  }
 })
