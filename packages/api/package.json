@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.2.0",
+    "@theo/shared": "workspace:*",
     "hono": "^4",
     "pg": "^8"
   },

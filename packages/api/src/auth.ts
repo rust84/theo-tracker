@@ -3,6 +3,12 @@ import type { Context, Hono, MiddlewareHandler } from 'hono'
 import { getCookie } from 'hono/cookie'
 import type { Config } from './config'
 
+declare module 'hono' {
+  interface ContextVariableMap {
+    sub: string
+  }
+}
+
 export const SESSION_COOKIE = 'theo_session'
 export const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60
 
