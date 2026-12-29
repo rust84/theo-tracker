@@ -1,13 +1,13 @@
 # Theo — Puppy House-Training Tracker (PWA) — Design
 
 Date: 2026-12-29
-Status: awaiting owner approval
+Status: owner-check answers incorporated — awaiting final approval
 Owner/builder: Russell (solo builder, evenings)
 
 ## Intent and why
 
-A two-owner mobile web app for house-training a puppy (assumed name: **Theo**
-— taken from the repo name; confirm). Russell (Android) and his partner
+A two-owner mobile web app for house-training **Theo** the puppy (name
+confirmed). Russell (Android) and his partner
 (iPhone) each log the puppy's feeds, toilet stops, and wake-ups from their own
 phone. The app reveals his rhythms — how long after eating or waking he
 typically toilets — answers "has he pooed yet today?" at a glance, and tracks
@@ -38,6 +38,8 @@ during the peak weeks, so speed-to-first-use beats polish.
   mechanic below).
 - Health/weight tracking, food-brand logging, photo diary.
 - App-store distribution; native wrapper deferred (see upgrade path).
+- Training treats and titbits are not logged — "Ate" means proper meals only.
+  Accepted gap in the meal→toilet insight (owner decision).
 
 ## Anti-goals (a failure even if it "works")
 
@@ -72,6 +74,15 @@ during the peak weeks, so speed-to-first-use beats polish.
   enter scope the app can be wrapped natively and the fee paid then, with the
   data intact.
 
+## Version cut (owner decision, 2026-12-29)
+
+- **v1 (target: in daily use this week):** install to home screen on both
+  phones; logging (Pee / Poo / Ate / Woke, place picker, optional time
+  correction); offline-first sync; shared timeline; "pooed today?" badge.
+- **Step 2 (immediately after v1):** meal→toilet and wake→toilet interval
+  medians; outside-share trend; accidents/day trend. Everything logged in v1
+  feeds these — the cut loses no data, it only defers the read-side.
+
 ## Decided (builder's calls unless flagged)
 
 ### Stack
@@ -94,8 +105,12 @@ during the peak weeks, so speed-to-first-use beats polish.
 
 ### Event model (append-only, immutable facts)
 
-- Every event: client-generated UUID, household_id, author, device timestamp
-  at creation, soft-delete tombstone flag.
+- Every event: client-generated UUID, household_id, author, `time` (when it
+  happened — tap time unless corrected), `logged_at` (tap time), soft-delete
+  tombstone flag.
+- **Time correction:** tap an entry, nudge the time. Implemented as
+  tombstone + replacement event, so the append-only invariant and the sync
+  logic are untouched. Author-only.
 - `feed`: time, amount (optional free text).
 - `toilet`: time, kind (`pee` | `poo`), place (`outside` | `pad` |
   `accident`). Note: `accident` means inside and off-pad; `pad` is the
@@ -112,7 +127,7 @@ during the peak weeks, so speed-to-first-use beats polish.
   last-writer-wins per tombstone. Device clock is trusted at creation (minutes
   of skew acceptable); server receives device time as the event time.
 
-### Insights (computed client-side from synced events)
+### Insights (client-side over synced events; per the version cut: badge ships in v1, the rest is step 2)
 
 - Median meal→toilet interval, split by pee/poo (configurable lookback, e.g.
   last 14 days).
@@ -129,8 +144,9 @@ during the peak weeks, so speed-to-first-use beats polish.
 - Toilet buttons open a one-tap place picker (Outside / Pad / Accident,
   Outside visually encouraged); kind is implied by which button was pressed.
 - Ate records time; amount optional.
-- Entries timestamped at tap; tap an entry in the timeline to view or
-  tombstone-delete it (mistap recovery).
+- Entries timestamped at tap; tap an entry in the timeline to view it,
+  correct the time, or delete it (tombstone) — covers mistaps and
+  late-discovered events.
 
 ## Left to the builder
 
