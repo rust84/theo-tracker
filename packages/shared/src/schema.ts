@@ -2,9 +2,9 @@ import { z } from 'zod'
 import type { AppEvent, WireEvent } from './event'
 
 const eventFields = {
-  id: z.string(),
-  time: z.string(),
-  loggedAt: z.string(),
+  id: z.uuid(),
+  time: z.iso.datetime(),
+  loggedAt: z.iso.datetime(),
   tombstoned: z.boolean(),
 }
 

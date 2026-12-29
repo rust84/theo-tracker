@@ -5,7 +5,13 @@ import type { Config } from './config'
 
 export function registerEventRoutes(app: Hono, deps: { db: Pool; config: Config }): void {
   app.post('/api/events/batch', async (c) => {
-    const body: unknown = await c.req.json()
+    let body: unknown
+    try {
+      body = await c.req.json()
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400)
+    }
+
     const parsed = eventBatchSchema.safeParse(body)
     if (!parsed.success) {
       return c.json({ error: parsed.error.message }, 400)
@@ -42,7 +48,7 @@ export function registerEventRoutes(app: Hono, deps: { db: Pool; config: Config 
         await client.query(
           `INSERT INTO events (id, household_id, author, type, time, logged_at, tombstoned, details)
            VALUES ${placeholders.join(', ')}
-           ON CONFLICT (id) DO UPDATE SET tombstoned = true`,
+           ON CONFLICT (id) DO UPDATE SET tombstoned = events.tombstoned OR EXCLUDED.tombstoned`,
           values,
         )
       }
@@ -57,6 +63,7 @@ export function registerEventRoutes(app: Hono, deps: { db: Pool; config: Config 
         saved: result.rows.map(({ id, seq }) => ({ id, seq: Number(seq) })),
       })
     } catch (error) {
+      console.error('Batch event push failed', error)
       await client.query('ROLLBACK')
       throw error
     } finally {

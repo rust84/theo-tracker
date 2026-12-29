@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto'
 import type { AppEvent } from '@theo/shared'
 import { Pool } from 'pg'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app'
 import type { Config } from '../src/config'
 import { runMigrations } from '../src/migrate'
@@ -146,9 +146,17 @@ it('pushing a tombstoned copy of a known id flips the stored row to tombstoned, 
   const firstResponse = await postBatch({ events: [original] })
   expect(firstResponse.status).toBe(200)
 
+  const liveRetryResponse = await postBatch({ events: [original] })
+  expect(liveRetryResponse.status).toBe(200)
+  let stored = await db!.query<{ tombstoned: boolean }>(
+    'SELECT tombstoned FROM events WHERE id = $1',
+    [original.id],
+  )
+  expect(stored.rows[0].tombstoned).toBe(false)
+
   const tombstoneResponse = await postBatch({ events: [{ ...original, tombstoned: true }] })
   expect(tombstoneResponse.status).toBe(200)
-  let stored = await db!.query<{ tombstoned: boolean }>(
+  stored = await db!.query<{ tombstoned: boolean }>(
     'SELECT tombstoned FROM events WHERE id = $1',
     [original.id],
   )
@@ -174,6 +182,34 @@ it('rejects an invalid event with 400', async () => {
   expect(response.status).toBe(400)
   const body = (await response.json()) as { error?: string }
   expect(body.error).toContain('place')
+})
+
+it('rejects malformed JSON with 400 before database work', async () => {
+  const connect = vi.spyOn(db!, 'connect')
+
+  try {
+    const response = await app!.request('/api/events/batch', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: `theo_session=${makeSessionCookie('alice')}`,
+      },
+      body: '{not json',
+    })
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error: 'Invalid JSON body' })
+    expect(connect).not.toHaveBeenCalled()
+  } finally {
+    connect.mockRestore()
+  }
+})
+
+it('accepts an empty batch', async () => {
+  const response = await postBatch({ events: [] })
+
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual({ saved: [] })
 })
 
 it('requires auth', async () => {
