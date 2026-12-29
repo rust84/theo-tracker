@@ -181,4 +181,12 @@ describe('event repository', () => {
 
     expect(await db.events.get(wakeId)).toMatchObject({ seq: 5, tombstoned: true })
   })
+
+  it('addPendingEvent never un-tombstones a stored tombstone', async () => {
+    await upsertPulled([makeWireEvent({ seq: 5, tombstoned: true })])
+
+    await addPendingEvent(makeAppEvent({ tombstoned: false }))
+
+    expect(await db.events.get(wakeId)).toMatchObject({ tombstoned: true })
+  })
 })

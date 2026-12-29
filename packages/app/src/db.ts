@@ -21,7 +21,15 @@ db.version(1).stores({
 })
 
 export async function addPendingEvent(e: AppEvent): Promise<void> {
-  await db.events.put({ ...e, syncState: 'pending' })
+  await db.transaction('rw', db.events, async () => {
+    const stored = await db.events.get(e.id)
+    await db.events.put({
+      ...stored,
+      ...e,
+      tombstoned: stored?.tombstoned || e.tombstoned,
+      syncState: 'pending',
+    })
+  })
 }
 
 export async function markSynced(ids: string[], seqs: Record<string, number>): Promise<void> {
