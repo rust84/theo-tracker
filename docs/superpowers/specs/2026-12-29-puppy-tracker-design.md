@@ -29,13 +29,14 @@ during the peak weeks, so speed-to-first-use beats polish.
   - progress trend: share of toilet stops happening **outside** rising over
     time; accidents/day falling
 - Installs to home screen on Android and iOS (Add to Home Screen).
-- £0 ongoing running cost.
+- No third-party services: everything runs on Russell's homelab Kubernetes
+  cluster, exposed via the existing Cloudflare tunnel and real domain.
 
 ## Non-goals (v1)
 
 - Reminders, notifications, or alarms of any kind.
-- Multi-pet / multi-household product surface (beyond the minimum join-code
-  mechanic below).
+- Multi-pet / multi-household product surface (beyond the two-identity
+  allowlist in the auth section).
 - Health/weight tracking, food-brand logging, photo diary.
 - App-store distribution; native wrapper deferred (see upgrade path).
 - Training treats and titbits are not logged — "Ate" means proper meals only.
@@ -67,9 +68,10 @@ during the peak weeks, so speed-to-first-use beats polish.
   Developer Program (required for TestFlight — confirmed against Apple's
   current pages), store setup friction, slower first release. Rejected for
   now on cost and speed.
-- **B. PWA + managed sync backend.** £0, installable on both phones within
-  days, one codebase. Accepted iOS compromises above. **Chosen.**
-- **C. Upgrade path (kept open, not part of v1):** the Supabase schema and
+- **B. PWA + self-hosted sync backend on the homelab.** £0 in fees, no
+  third party, installable on both phones within days, one codebase.
+  Accepted iOS compromises above. **Chosen.**
+- **C. Upgrade path (kept open, not part of v1):** the Postgres schema and
   event data survive a later Flutter rewrite unchanged, so if reminders ever
   enter scope the app can be wrapped natively and the fee paid then, with the
   data intact.
@@ -91,17 +93,29 @@ during the peak weeks, so speed-to-first-use beats polish.
   manifest + service worker.
 - Local store: IndexedDB via Dexie; app is offline-first — every write hits
   IndexedDB instantly, then drains to the backend.
-- Backend: Supabase free tier — Postgres, Auth (email + password), Realtime
-  channel for live partner updates. Row Level Security scopes all rows by
-  household membership.
-- Hosting: free static hosting (Cloudflare Pages or Netlify — builder's pick).
+- Backend: small TypeScript API (Hono) — shares the event schema/types with
+  the app; owns schema migrations; SSE endpoint for live partner updates.
+  (PostgREST was considered as a no-custom-code alternative and dropped: no
+  subscriptions, and the RLS/auth wiring is fiddlier than a tiny API.)
+- Database: Postgres on the existing shared CNPG cluster `postgres`; a new
+  `theo` database provisioned with the same init-container pattern the other
+  homelab apps use.
+- Auth: **pocket-id** (OIDC, passkey login). The API acts as OIDC client and
+  keeps an HttpOnly cookie session (code exchange server-side, no tokens in
+  JS).
+- Deployment: homelab Kubernetes — static PWA assets and the API as small
+  Deployments behind the existing ingress; manifests in `deploy/` in this
+  repo, following the house conventions (Russell will point at one existing
+  app's manifests as the template at plan time).
 
-### Accounts and household
+### Accounts, auth, and household
 
-- Two owner accounts (one each, email + password) so entries are attributable
-  later if wanted.
-- First signup creates the household and gets a 6-character join code; second
-  owner enters the code to join. No UI beyond this minimum.
+- Login via pocket-id passkeys (one per owner, on their own phone).
+- The API's config lists the two allowed pocket-id subject IDs; both map to
+  the single household. There is no signup, no join code, and no account
+  surface — exactly two known identities.
+- Entries carry the author's subject so they're attributable later if wanted;
+  the UI does not show author in v1 unless trivial.
 
 ### Event model (append-only, immutable facts)
 
@@ -119,8 +133,8 @@ during the peak weeks, so speed-to-first-use beats polish.
 
 ### Sync and conflicts
 
-- Write locally first, queue, push when online; pull on app open/focus;
-  Supabase Realtime subscription updates the other phone when connected.
+- Write locally first, queue, push when online; pull on app open/focus; the
+  API pushes new events to the other phone over SSE while the app is visible.
 - iOS has no reliable background sync — the contract is sync-on-open,
   sync-on-focus, sync-on-online-event. Sync never blocks logging.
 - Events are immutable: no update conflicts exist. Deletes write tombstones;
@@ -156,4 +170,8 @@ during the peak weeks, so speed-to-first-use beats polish.
   available" prompt).
 - Test approach (unit for interval math; one happy-path E2E for log → sync →
   second-device visibility).
-- Final hosting pick.
+- API details: session cookie lifetime, OIDC client registration in pocket-id,
+  exact migration tooling.
+- Kubernetes manifests in `deploy/` (kustomize) copying the house
+  init-container database pattern — template to come from an existing homelab
+  app's manifests at plan time.
