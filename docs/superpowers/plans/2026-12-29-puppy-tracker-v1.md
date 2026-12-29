@@ -15,7 +15,7 @@
 - UK English in all user-facing copy.
 - App display name: **Theo**.
 - No third-party services: app + API + Postgres all self-hosted on the homelab cluster; pocket-id is the only external identity provider.
-- Event facts are immutable; the **only** mutable field is `tombstoned`, flipped solely by the push endpoint's conflict upsert and never cleared. Deletes and corrections are tombstones/replacements (client UUID ids, append-only).
+- Event facts are immutable; the **only** mutable field is `tombstoned`, flipped solely by the push endpoint's conflict upsert and **only upward** (`SET tombstoned = events.tombstoned OR EXCLUDED.tombstoned`) — so a retried tombstoned copy flips the row, a retried live copy is a no-op, and nothing ever clears the flag. Deletes and corrections are tombstones/replacements (client UUID ids, append-only).
 - Device clock is trusted: `time` comes from the client; the server never adjusts event times.
 - Sync never blocks logging: a log must complete against IndexedDB alone.
 - Logging: four home-screen buttons — Pee / Poo / Ate / Woke; toilet completes with one place tap from `outside | pad | accident` (pad is NOT an accident).
@@ -169,7 +169,7 @@ it('bypass route sets a session only for listed subjects when enabled')
 
 **Interfaces:**
 - Consumes: `@theo/shared` `eventBatchSchema`; `requireAuth` from Task 3.
-- Produces: `POST /api/events/batch` body `{ events: AppEvent[] }` → `200 { saved: { id: string; seq: number }[] }`. Insert is by `INSERT ... ON CONFLICT (id) DO UPDATE SET tombstoned = true`, then `SELECT id, seq FROM events WHERE id = ANY($1)` — so a retried batch returns the **same** seqs, never duplicates rows, and a tombstoned copy of a known id flips the stored row one-way (a later live copy of the same id never un-tombstones it — the only field the upsert ever touches is `tombstoned`). `author` = cookie subject; `householdId` = `config.householdId`. Invalid body → 400 (zod message). First run also ensures the `households` row exists (`INSERT INTO households (id, members) VALUES ($1, $2) ON CONFLICT DO NOTHING` with `config.householdSubjects`).
+- Produces: `POST /api/events/batch` body `{ events: AppEvent[] }` → `200 { saved: { id: string; seq: number }[] }`. Insert is by `INSERT ... ON CONFLICT (id) DO UPDATE SET tombstoned = events.tombstoned OR EXCLUDED.tombstoned`, then `SELECT id, seq FROM events WHERE id = ANY($1)` — so a retried batch returns the **same** seqs, never duplicates rows, a tombstoned copy of a known id flips the stored row one-way (a later live copy of the same id never un-tombstones it), and a retried **live** copy is a no-op on the stored row (`tombstoned` is the only field the upsert ever touches). `author` = cookie subject; `householdId` = `config.householdId`. Invalid body → 400 (zod message), malformed JSON included. First run also ensures the `households` row exists (`INSERT INTO households (id, members) VALUES ($1, $2) ON CONFLICT DO NOTHING` with `config.householdSubjects`).
 
 - [ ] **Step 1: Write the failing tests** (authed via a cookie signed in-test):
 ```ts
