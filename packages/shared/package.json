@@ -1,0 +1,21 @@
+{
+  "name": "@theo/shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/event.ts",
+  "types": "./src/event.ts",
+  "exports": {
+    ".": "./src/event.ts"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "typescript": "^5",
+    "vitest": "^3"
+  }
+}

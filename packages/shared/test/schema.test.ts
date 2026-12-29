@@ -1,0 +1,21 @@
+import { describe, it, expect } from 'vitest'
+import { wireEventSchema, eventBatchSchema, makeEvent } from '@theo/shared'
+
+const validWire = { id: '7c9e...', type: 'toilet', time: '2026-12-29T07:10:00.000Z',
+  loggedAt: '2026-12-29T07:10:05.000Z', tombstoned: false,
+  details: { kind: 'poo', place: 'outside' }, seq: 3, author: 'sub-alice', householdId: 'theo' }
+
+describe('shared event schema', () => {
+  it('accepts a valid wire event', () => expect(() => wireEventSchema.parse(validWire)).not.toThrow())
+  it('rejects an unknown place', () =>
+    expect(() => wireEventSchema.parse({ ...validWire, details: { kind: 'poo', place: 'garden' } })).toThrow())
+  it('rejects feed details on a toilet event', () =>
+    expect(() => wireEventSchema.parse({ ...validWire, details: { amount: 'half scoop' } })).toThrow())
+  it('rejects a batch without an events array', () =>
+    expect(() => eventBatchSchema.parse({})).toThrow())
+  it('makeEvent stamps time=loggedAt from now and generates an id', () => {
+    const e = makeEvent('wake', undefined, new Date('2026-12-29T06:50:00Z'), () => 'fixed-id')
+    expect(e).toMatchObject({ id: 'fixed-id', type: 'wake', tombstoned: false,
+      time: '2026-12-29T06:50:00.000Z', loggedAt: '2026-12-29T06:50:00.000Z' })
+  })
+})

@@ -1,0 +1,58 @@
+import { z } from 'zod'
+import type { AppEvent, WireEvent } from './event'
+
+const eventFields = {
+  id: z.string(),
+  time: z.string(),
+  loggedAt: z.string(),
+  tombstoned: z.boolean(),
+}
+
+const toiletDetailsSchema = z.object({
+  kind: z.enum(['pee', 'poo']),
+  place: z.enum(['outside', 'pad', 'accident']),
+})
+
+const feedDetailsSchema = z.object({
+  amount: z.string().optional(),
+})
+
+const toiletEventSchema = z.object({
+  ...eventFields,
+  type: z.literal('toilet'),
+  details: toiletDetailsSchema,
+})
+
+const feedEventSchema = z.object({
+  ...eventFields,
+  type: z.literal('feed'),
+  details: feedDetailsSchema.optional(),
+})
+
+const wakeEventSchema = z.object({
+  ...eventFields,
+  type: z.literal('wake'),
+  details: z.never().optional(),
+})
+
+const appEventSchema = z.discriminatedUnion('type', [
+  toiletEventSchema,
+  feedEventSchema,
+  wakeEventSchema,
+])
+
+const wireFields = {
+  seq: z.number(),
+  author: z.string(),
+  householdId: z.string(),
+}
+
+export const wireEventSchema: z.ZodType<WireEvent> = z.discriminatedUnion('type', [
+  toiletEventSchema.extend(wireFields),
+  feedEventSchema.extend(wireFields),
+  wakeEventSchema.extend(wireFields),
+])
+
+export const eventBatchSchema: z.ZodType<{ events: AppEvent[] }> = z.object({
+  events: z.array(appEventSchema),
+})
