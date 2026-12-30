@@ -77,16 +77,16 @@ export default function App() {
 
   return (
     <main className="min-h-screen bg-cream p-4 max-w-md mx-auto">
-      <LogButtons />
       <section
         aria-label="Pooed today?"
-        className="bg-honey/60 rounded-2xl px-4 py-3 mt-4 flex items-center justify-between"
+        className="bg-honey/60 rounded-2xl px-4 py-3 mb-4 flex items-center justify-between"
       >
         <h2 className="text-sm font-semibold text-ink">Pooed today?</h2>
         <p aria-live="polite" className="text-2xl font-bold text-ink">
           {badge}
         </p>
       </section>
+      <LogButtons />
       <InstallHint />
       <Timeline onOpen={(event) => setSelected(event)} />
       {selected !== null && (
