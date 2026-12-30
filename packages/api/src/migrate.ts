@@ -36,6 +36,7 @@ export async function runMigrations(db: Pool): Promise<void> {
           [filename],
         )
         await client.query('COMMIT')
+        console.log(`applied migration ${filename}`)
       } catch (error) {
         await client.query('ROLLBACK')
         throw error

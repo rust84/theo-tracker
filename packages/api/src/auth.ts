@@ -253,6 +253,7 @@ export function registerAuthRoutes(app: Hono, config: Config): void {
     const session = authenticate(c, config)
     if (session.status === 'invalid') return c.json({ error: 'Unauthorized' }, 401)
     if (session.status === 'forbidden') return c.json({ error: 'Forbidden' }, 403)
+    c.set('sub', session.sub)
     return c.json({ sub: session.sub })
   })
 }

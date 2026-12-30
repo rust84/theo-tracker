@@ -11,3 +11,4 @@ await runMigrations(db)
 
 const app = createApp({ db, config })
 serve({ fetch: app.fetch, port: config.port })
+console.log(`theo-api listening on :${config.port}`)
