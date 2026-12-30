@@ -68,6 +68,7 @@ it('starts live updates and renders the badge and timeline below the logging but
 
   const { container } = render(<App />)
 
+  expect(container.firstElementChild?.firstElementChild?.getAttribute('aria-label')).toBe('Pooed today?')
   expect(container.firstElementChild?.getAttribute('aria-label')).toBe('Pooed today?')
   expect(startLiveUpdatesMock).toHaveBeenCalledTimes(1)
   expect(await screen.findByText('Yes')).toBeTruthy()
