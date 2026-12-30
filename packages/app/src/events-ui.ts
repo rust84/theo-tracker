@@ -1,0 +1,46 @@
+import type { AppEvent } from '@theo/shared'
+import { db, type StoredEvent } from './db'
+
+function tombstone(stored: StoredEvent): AppEvent & { syncState: 'pending' } {
+  const event: AppEvent = {
+    id: stored.id,
+    type: stored.type,
+    time: stored.time,
+    loggedAt: stored.loggedAt,
+    tombstoned: true,
+  }
+  if (stored.details !== undefined) event.details = stored.details
+
+  // Put a clean local row: server seq/author/household fields must not leak
+  // into the pending outbox entry.
+  return { ...event, syncState: 'pending' }
+}
+
+export async function replaceEventTime(id: string, newTime: Date): Promise<void> {
+  if (!Number.isFinite(newTime.getTime())) throw new Error('Invalid correction time')
+
+  await db.transaction('rw', db.events, async () => {
+    const stored = await db.events.get(id)
+    if (stored === undefined) return
+
+    await db.events.put(tombstone(stored))
+
+    const replacement: AppEvent = {
+      id: crypto.randomUUID(),
+      type: stored.type,
+      time: newTime.toISOString(),
+      loggedAt: new Date().toISOString(),
+      tombstoned: false,
+    }
+    if (stored.details !== undefined) replacement.details = stored.details
+
+    await db.events.put({ ...replacement, syncState: 'pending' })
+  })
+}
+
+export async function deleteEvent(id: string): Promise<void> {
+  await db.transaction('rw', db.events, async () => {
+    const stored = await db.events.get(id)
+    if (stored !== undefined) await db.events.put(tombstone(stored))
+  })
+}
