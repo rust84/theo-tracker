@@ -95,7 +95,14 @@ describe('timeline', () => {
     expect(screen.queryByText('08:06')).toBeNull()
   })
 
-  it('handles a future-dated event without breaking grouping', () => {
+  it('exposes a spoken-friendly accessible name on entries', async () => {
+  await addPendingEvent(makeEvent({ id: peeId, type: 'toilet', details: { kind: 'pee', place: 'outside' }, time: localTime(29, 7, 10), loggedAt: localTime(29, 7, 10) }))
+  render(<Timeline onOpen={() => {}} />)
+  const entry = await screen.findByRole('button', { name: '07:10 Pee Outside' })
+  expect(entry.getAttribute('aria-label')).toBe('07:10 Pee Outside')
+})
+
+it('handles a future-dated event without breaking grouping', () => {
     const futureTime = new Date(now.getTime() + 90 * 60 * 1000)
     const future = makeEvent({
       time: futureTime.toISOString(),

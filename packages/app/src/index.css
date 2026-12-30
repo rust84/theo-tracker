@@ -3,9 +3,14 @@
 @theme {
   --color-cream: #fdf6ec;
   --color-ink: #8b5e34;
+  --color-ink-strong: #5c3a1e;
   --color-honey: #f2c879;
   --color-pee-soft: #eaf2fb;
   --color-poo-soft: #f7e8d4;
   --color-ate-soft: #fcf0d8;
   --color-woke-soft: #f3ebfa;
+}
+
+body {
+  background-color: var(--color-cream);
 }

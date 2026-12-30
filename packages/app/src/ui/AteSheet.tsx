@@ -31,12 +31,12 @@ export function AteSheet({ onSave, onCancel }: AteSheetProps) {
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
-          className="rounded-xl px-3 py-2 text-sm text-ink/70 underline"
+          className="rounded-xl px-3 py-2 text-sm text-ink underline"
           onClick={onCancel}
         >
           Cancel
         </button>
-        <button type="submit" className="rounded-xl bg-honey px-3 py-2 font-bold text-ink">
+        <button type="submit" className="rounded-xl bg-honey px-3 py-2 font-bold text-ink-strong">
           Save
         </button>
       </div>

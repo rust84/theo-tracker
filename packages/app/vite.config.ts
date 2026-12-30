@@ -17,8 +17,8 @@ export default defineConfig({
         short_name: 'Theo',
         display: 'standalone',
         start_url: '/',
-        theme_color: '#16a34a',
-        background_color: '#ffffff',
+        theme_color: '#fdf6ec',
+        background_color: '#fdf6ec',
       },
       pwaAssets: {
         image: 'public/icon.svg',
@@ -36,5 +36,9 @@ export default defineConfig({
   test: {
     setupFiles: ['./test/setup.ts'],
     exclude: [...configDefaults.exclude, 'e2e/**'],
+    // Apply stylesheets in jsdom so CSS-driven visibility (the `hidden`
+    // wrapper that parks the log grid while a sheet is open) affects
+    // accessibility-tree queries the way it does in a real browser.
+    css: true,
   },
 })

@@ -41,7 +41,7 @@ export function PlacePicker({ kind, onPick, onCancel }: PlacePickerProps) {
       ))}
       <button
         type="button"
-        className="rounded-xl px-3 py-2 text-sm text-ink/70 underline"
+        className="rounded-xl px-3 py-2 text-sm text-ink underline"
         onClick={onCancel}
       >
         Cancel

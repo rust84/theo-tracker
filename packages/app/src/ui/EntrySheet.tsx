@@ -77,7 +77,7 @@ export function EntrySheet({ event, onCorrect, onDelete, onCancel }: EntrySheetP
           >
             Delete
           </button>
-          <button type="submit" className="rounded-xl bg-honey px-3 py-2 font-bold text-ink">
+          <button type="submit" className="rounded-xl bg-honey px-3 py-2 font-bold text-ink-strong">
             Save
           </button>
         </>

@@ -69,7 +69,7 @@ export function InstallHint() {
     return (
       <button
         type="button"
-        className="m-4 rounded-2xl bg-honey px-4 py-2 text-sm font-bold text-ink"
+        className="m-4 rounded-2xl bg-honey px-4 py-2 text-sm font-bold text-ink-strong"
         onClick={install}
       >
         Install Theo
@@ -88,7 +88,7 @@ export function InstallHint() {
 
   if (isIosSafari) {
     return (
-      <p className="px-4 pb-4 text-sm text-ink/70">
+      <p className="px-4 pb-4 text-sm text-ink">
         Add Theo to your Home Screen: Share → Add to Home Screen
       </p>
     )

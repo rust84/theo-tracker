@@ -65,10 +65,10 @@ export function Timeline({ onOpen }: TimelineProps) {
 
   return (
     <section aria-label="Timeline" className="mt-4">
-      <h2 className="text-sm font-semibold text-ink/70">Timeline</h2>
+      <h2 className="text-sm font-semibold text-ink">Timeline</h2>
       {groups.map((group) => (
         <section key={group.key} className="mt-3">
-          <h3 className="text-xs font-bold uppercase tracking-wide text-ink/60">{group.label}</h3>
+          <h3 className="text-xs font-bold uppercase tracking-wide text-ink">{group.label}</h3>
           <ul className="mt-1 grid gap-2">
             {group.events.map((event) => {
               const place = placeFor(event)
@@ -76,6 +76,9 @@ export function Timeline({ onOpen }: TimelineProps) {
                 <li key={event.id}>
                   <button
                     type="button"
+                    aria-label={`${formatTime(event.time)} ${typeLabel(event)}${
+                      place !== undefined ? ` ${placeLabels[place]}` : ''
+                    }`}
                     className="flex w-full items-center gap-3 rounded-xl bg-white p-3 text-left shadow-sm"
                     data-event-type={event.type}
                     data-place={place}
