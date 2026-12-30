@@ -25,13 +25,16 @@ export function EntrySheet({ event, onCorrect, onDelete, onCancel }: EntrySheetP
 
   return (
     <form
+      className="grid gap-3 rounded-2xl bg-honey/40 p-4"
       onSubmit={(submitEvent) => {
         submitEvent.preventDefault()
         if (newTime !== '') onCorrect(newTime)
       }}
     >
-      <h2>Correct entry</h2>
-      <label htmlFor="entry-time">Time</label>
+      <h2 className="text-lg font-bold text-ink">Correct entry</h2>
+      <label htmlFor="entry-time" className="text-sm font-semibold text-ink">
+        Time
+      </label>
       <input
         id="entry-time"
         name="time"
@@ -39,25 +42,44 @@ export function EntrySheet({ event, onCorrect, onDelete, onCancel }: EntrySheetP
         value={newTime}
         onChange={(changeEvent) => setNewTime(changeEvent.target.value)}
         required
+        className="rounded-xl border border-ink/30 bg-white px-3 py-2"
       />
       {confirmingDelete ? (
         <>
-          <button type="button" onClick={() => setConfirmingDelete(false)}>
+          <button
+            type="button"
+            className="rounded-xl border border-ink/30 px-3 py-2 text-ink"
+            onClick={() => setConfirmingDelete(false)}
+          >
             Keep it
           </button>
-          <button type="button" onClick={onDelete}>
+          <button
+            type="button"
+            className="rounded-xl bg-red-600 px-3 py-2 font-bold text-white"
+            onClick={onDelete}
+          >
             Confirm delete?
           </button>
         </>
       ) : (
         <>
-          <button type="button" onClick={onCancel}>
+          <button
+            type="button"
+            className="rounded-xl border border-ink/30 px-3 py-2 text-ink"
+            onClick={onCancel}
+          >
             Cancel
           </button>
-          <button type="button" onClick={() => setConfirmingDelete(true)}>
+          <button
+            type="button"
+            className="rounded-xl px-3 py-2 font-bold text-red-700"
+            onClick={() => setConfirmingDelete(true)}
+          >
             Delete
           </button>
-          <button type="submit">Save</button>
+          <button type="submit" className="rounded-xl bg-honey px-3 py-2 font-bold text-ink">
+            Save
+          </button>
         </>
       )}
     </form>
