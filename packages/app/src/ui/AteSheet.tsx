@@ -2,16 +2,18 @@ import { useState } from 'react'
 
 type AteSheetProps = {
   onSave: (amount?: string) => void
+  onCancel?: () => void
 }
 
-export function AteSheet({ onSave }: AteSheetProps) {
+export function AteSheet({ onSave, onCancel }: AteSheetProps) {
   const [amount, setAmount] = useState('')
 
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault()
-        onSave(amount === '' ? undefined : amount)
+        const trimmedAmount = amount.trim()
+        onSave(trimmedAmount === '' ? undefined : trimmedAmount)
       }}
     >
       <label htmlFor="ate-amount">Amount</label>
@@ -22,6 +24,9 @@ export function AteSheet({ onSave }: AteSheetProps) {
         value={amount}
         onChange={(event) => setAmount(event.target.value)}
       />
+      <button type="button" onClick={onCancel}>
+        Cancel
+      </button>
       <button type="submit">Save</button>
     </form>
   )

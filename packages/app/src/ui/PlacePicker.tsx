@@ -3,6 +3,7 @@ import type { ToiletKind, ToiletPlace } from '@theo/shared'
 type PlacePickerProps = {
   kind: ToiletKind
   onPick: (place: ToiletPlace) => void
+  onCancel?: () => void
 }
 
 const places: { place: ToiletPlace; label: string; className: string }[] = [
@@ -23,7 +24,7 @@ const places: { place: ToiletPlace; label: string; className: string }[] = [
   },
 ]
 
-export function PlacePicker({ kind, onPick }: PlacePickerProps) {
+export function PlacePicker({ kind, onPick, onCancel }: PlacePickerProps) {
   return (
     <div data-kind={kind}>
       {places.map(({ place, label, className }) => (
@@ -31,6 +32,9 @@ export function PlacePicker({ kind, onPick }: PlacePickerProps) {
           {label}
         </button>
       ))}
+      <button type="button" onClick={onCancel}>
+        Cancel
+      </button>
     </div>
   )
 }

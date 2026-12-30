@@ -1,6 +1,6 @@
 import { makeEvent } from '@theo/shared'
 import type { AppEvent, ToiletKind } from '@theo/shared'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { addPendingEvent } from '../db'
 import { sync } from '../sync'
 import { AteSheet } from './AteSheet'
@@ -10,13 +10,41 @@ type LogButtonsProps = {
   onLogged?: () => void
 }
 
+type LogButton = 'pee' | 'poo' | 'ate' | 'woke'
+
+const buttonClass = 'min-h-24 rounded-lg bg-gray-100 text-2xl font-bold text-gray-900'
+
 export function LogButtons({ onLogged }: LogButtonsProps) {
   const [toiletKind, setToiletKind] = useState<ToiletKind | null>(null)
   const [ateOpen, setAteOpen] = useState(false)
+  const [acknowledged, setAcknowledged] = useState<LogButton | null>(null)
+  const [pending, setPending] = useState<LogButton | null>(null)
+  const pendingRef = useRef<LogButton | null>(null)
 
-  const record = async (event: AppEvent): Promise<void> => {
-    await addPendingEvent(event)
+  useEffect(() => {
+    if (acknowledged === null) return
+
+    const timeout = setTimeout(() => setAcknowledged(null), 1000)
+    return () => clearTimeout(timeout)
+  }, [acknowledged])
+
+  const record = async (event: AppEvent, source: LogButton): Promise<void> => {
+    if (pendingRef.current !== null) return
+
+    pendingRef.current = source
+    setPending(source)
+    try {
+      await addPendingEvent(event)
+    } catch {
+      pendingRef.current = null
+      setPending(null)
+      return
+    }
+
+    pendingRef.current = null
+    setPending(null)
     onLogged?.()
+    setAcknowledged(source)
     void sync().catch(() => undefined)
   }
 
@@ -24,9 +52,10 @@ export function LogButtons({ onLogged }: LogButtonsProps) {
     return (
       <PlacePicker
         kind={toiletKind}
+        onCancel={() => setToiletKind(null)}
         onPick={(place) => {
           setToiletKind(null)
-          void record(makeEvent('toilet', { kind: toiletKind, place }))
+          void record(makeEvent('toilet', { kind: toiletKind, place }), toiletKind)
         }}
       />
     )
@@ -35,9 +64,10 @@ export function LogButtons({ onLogged }: LogButtonsProps) {
   if (ateOpen) {
     return (
       <AteSheet
+        onCancel={() => setAteOpen(false)}
         onSave={(amount) => {
           setAteOpen(false)
-          void record(makeEvent('feed', amount === undefined ? undefined : { amount }))
+          void record(makeEvent('feed', amount === undefined ? undefined : { amount }), 'ate')
         }}
       />
     )
@@ -47,31 +77,35 @@ export function LogButtons({ onLogged }: LogButtonsProps) {
     <div className="grid grid-cols-2 gap-4 p-4">
       <button
         type="button"
-        className="min-h-24 rounded-lg bg-gray-100 text-2xl font-bold text-gray-900"
+        className={buttonClass}
+        disabled={pending !== null || acknowledged === 'pee'}
         onClick={() => setToiletKind('pee')}
       >
-        Pee
+        {acknowledged === 'pee' ? 'Logged ✓' : 'Pee'}
       </button>
       <button
         type="button"
-        className="min-h-24 rounded-lg bg-gray-100 text-2xl font-bold text-gray-900"
+        className={buttonClass}
+        disabled={pending !== null || acknowledged === 'poo'}
         onClick={() => setToiletKind('poo')}
       >
-        Poo
+        {acknowledged === 'poo' ? 'Logged ✓' : 'Poo'}
       </button>
       <button
         type="button"
-        className="min-h-24 rounded-lg bg-gray-100 text-2xl font-bold text-gray-900"
+        className={buttonClass}
+        disabled={pending !== null || acknowledged === 'ate'}
         onClick={() => setAteOpen(true)}
       >
-        Ate
+        {acknowledged === 'ate' ? 'Logged ✓' : 'Ate'}
       </button>
       <button
         type="button"
-        className="min-h-24 rounded-lg bg-gray-100 text-2xl font-bold text-gray-900"
-        onClick={() => void record(makeEvent('wake'))}
+        className={buttonClass}
+        disabled={pending !== null || acknowledged === 'woke'}
+        onClick={() => void record(makeEvent('wake'), 'woke')}
       >
-        Woke
+        {acknowledged === 'woke' ? 'Logged ✓' : 'Woke'}
       </button>
     </div>
   )

@@ -3,7 +3,7 @@ import React from 'react'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { allEvents, db } from '../src/db'
+import { addPendingEvent, allEvents, db } from '../src/db'
 import { sync } from '../src/sync'
 import { LogButtons } from '../src/ui/LogButtons'
 
@@ -11,7 +11,13 @@ vi.mock('../src/sync', () => ({
   sync: vi.fn().mockResolvedValue({ pushed: 0, pulled: 0 }),
 }))
 
+vi.mock('../src/db', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/db')>()
+  return { ...actual, addPendingEvent: vi.fn(actual.addPendingEvent) }
+})
+
 const syncMock = vi.mocked(sync)
+const addPendingEventMock = vi.mocked(addPendingEvent)
 
 describe('logging UI', () => {
   beforeEach(async () => {
@@ -19,6 +25,7 @@ describe('logging UI', () => {
     await db.events.clear()
     await db.meta.clear()
     syncMock.mockClear()
+    addPendingEventMock.mockClear()
   })
 
   afterEach(() => {
@@ -91,7 +98,7 @@ describe('logging UI', () => {
     })
     const [event] = await allEvents()
     expect(event.type).toBe('feed')
-    expect(event).not.toHaveProperty('details.amount')
+    expect(event.details).toBeUndefined()
     expect(event).toMatchObject({ syncState: 'pending' })
   })
 
@@ -109,5 +116,73 @@ describe('logging UI', () => {
     expect(event.details).toBeUndefined()
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
     expect(syncMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('contains a failed local write without logging or syncing', async () => {
+    const user = userEvent.setup()
+    addPendingEventMock.mockRejectedValueOnce(new Error('write failed'))
+    render(<LogButtons />)
+
+    await user.click(screen.getByRole('button', { name: 'Woke' }))
+
+    await waitFor(() => expect(addPendingEventMock).toHaveBeenCalledTimes(1))
+    expect(syncMock).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('ignores a fast second Woke tap', async () => {
+    const user = userEvent.setup()
+    render(<LogButtons />)
+
+    await user.dblClick(screen.getByRole('button', { name: 'Woke' }))
+    await screen.findByRole('button', { name: 'Logged ✓' })
+
+    expect(addPendingEventMock).toHaveBeenCalledTimes(1)
+    expect(syncMock).toHaveBeenCalledTimes(1)
+    expect(await allEvents()).toHaveLength(1)
+  })
+
+  it('cancel from the place picker returns to the grid without writing', async () => {
+    const user = userEvent.setup()
+    render(<LogButtons />)
+
+    await user.click(screen.getByRole('button', { name: 'Pee' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.getByRole('button', { name: 'Pee' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Outside' })).toBeNull()
+    expect(await allEvents()).toHaveLength(0)
+    expect(addPendingEventMock).not.toHaveBeenCalled()
+    expect(syncMock).not.toHaveBeenCalled()
+  })
+
+  it('cancel from the AteSheet returns to the grid without writing', async () => {
+    const user = userEvent.setup()
+    render(<LogButtons />)
+
+    await user.click(screen.getByRole('button', { name: 'Ate' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.getByRole('button', { name: 'Ate' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+    expect(await allEvents()).toHaveLength(0)
+    expect(addPendingEventMock).not.toHaveBeenCalled()
+    expect(syncMock).not.toHaveBeenCalled()
+  })
+
+  it('ate → whitespace-only amount is treated as empty', async () => {
+    const user = userEvent.setup()
+    render(<LogButtons />)
+
+    await user.click(screen.getByRole('button', { name: 'Ate' }))
+    await user.type(screen.getByLabelText('Amount'), '   ')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(async () => {
+      expect(await allEvents()).toHaveLength(1)
+    })
+    const [event] = await allEvents()
+    expect(event.type).toBe('feed')
+    expect(event.details).toBeUndefined()
   })
 })
