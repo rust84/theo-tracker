@@ -132,3 +132,31 @@ lists the keys; the 1Password `theo` item supplies the values):
 | `OIDC_ISSUER` / `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | pocket-id client registration |
 | `BASE_URL` | Public base URL, used for the OIDC redirect |
 | `SSE_TICK_MS` | Live-update poll interval, clamped to ≥100 ms (default 2000) |
+
+## Troubleshooting
+
+**"You're not allowed to access this service" (pocket-id screen).** The
+pocket-id client is restricted to specific users — add the user under the
+client's allowed users, or clear the restriction. This happens *before* Theo
+sees anything.
+
+**Plain-text `Forbidden` after pocket-id accepts the login.** The subject in
+the token isn't in `HOUSEHOLD_SUBJECTS`. The API logs rejected subject IDs:
+
+```sh
+kubectl logs deploy/theo-api | grep 'subject not in household'
+```
+
+Copy the printed ID into the 1Password `theo` item (`HOUSEHOLD_SUBJECTS`,
+comma-separated), then `kubectl rollout restart deploy/theo-api` — pods read
+the secret at boot, so edits need a restart.
+
+**"The passkey prompt was closed before you finished" (Android).** Unlock
+1Password **before** attempting login, use Chrome, and pick the 1Password
+option in Android's passkey sheet — closing or backgrounding the sheet
+mid-prompt is what produces this error.
+
+**Rollout restart didn't pick up the new image.** The manifests reference the
+mutable `main` tag with `pullPolicy: Always`; a restart only pulls the
+current digest after Flux has synced — check the CI run for the image you
+expect and Flux's sync status.
