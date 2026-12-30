@@ -79,11 +79,12 @@ it('starts live updates and renders the badge and timeline below the logging but
 it('opening a timeline entry closes the place picker', async () => {
   await addPendingEvent({ ...pooEvent(), type: 'toilet', details: { kind: 'pee', place: 'outside' } })
   const { container } = render(<App />)
+  const timelineEntry = await screen.findByRole('button', { name: /Pee/ })
 
   fireEvent.click(screen.getByRole('button', { name: 'Poo' }))
   expect(screen.getByRole('button', { name: 'Outside' })).toBeTruthy()
 
-  fireEvent.click(screen.getByRole('button', { name: /Pee/ }))
+  fireEvent.click(timelineEntry)
   expect(await screen.findByText('Correct entry')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Outside' })).toBeNull()
   expect(container.querySelector('main')?.textContent).not.toContain('Woke')
