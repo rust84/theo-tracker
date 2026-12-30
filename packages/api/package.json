@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "tsc --noEmit && rm -rf dist && esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/index.js --external:pg && cp -r src/migrations dist/migrations",
     "test": "vitest run",
     "start": "tsx src/index.ts"
   },
@@ -16,6 +17,7 @@
   "devDependencies": {
     "@types/node": "^22",
     "@types/pg": "^8",
+    "esbuild": "0.28.2",
     "tsx": "^4",
     "typescript": "^5",
     "vitest": "^3"
