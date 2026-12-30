@@ -1,6 +1,6 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
@@ -27,7 +27,14 @@ export default defineConfig({
       },
     }),
   ],
+  preview: {
+    proxy: {
+      '/api': 'http://localhost:8787',
+      '/auth': 'http://localhost:8787',
+    },
+  },
   test: {
     setupFiles: ['./test/setup.ts'],
+    exclude: [...configDefaults.exclude, 'e2e/**'],
   },
 })
