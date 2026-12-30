@@ -212,7 +212,10 @@ export function registerAuthRoutes(app: Hono, config: Config): void {
       if (!userinfo || typeof userinfo !== 'object') return c.text('Invalid userinfo response', 502)
       const sub = (userinfo as Record<string, unknown>).sub
       if (typeof sub !== 'string' || !sub) return c.text('Invalid userinfo response', 502)
-      if (!config.householdSubjects.includes(sub)) return c.text('Forbidden', 403)
+      if (!config.householdSubjects.includes(sub)) {
+        console.error('subject not in household — add this sub to HOUSEHOLD_SUBJECTS', sub)
+        return c.text('Forbidden', 403)
+      }
 
       setSessionCookie(c, sub, config.sessionSecret)
       return c.redirect('/', 302)
