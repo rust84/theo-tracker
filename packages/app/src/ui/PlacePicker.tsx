@@ -15,24 +15,35 @@ const places: { place: ToiletPlace; label: string; className: string }[] = [
   {
     place: 'pad',
     label: 'Pad',
-    className: 'bg-gray-200 text-gray-800',
+    className: 'bg-poo-soft text-ink',
   },
   {
     place: 'accident',
     label: 'Accident',
-    className: 'bg-gray-200 text-gray-800',
+    className: 'bg-red-100 text-red-800',
   },
 ]
 
+const placeButtonClass = 'min-h-16 rounded-2xl font-bold text-lg'
+
 export function PlacePicker({ kind, onPick, onCancel }: PlacePickerProps) {
   return (
-    <div data-kind={kind}>
+    <div data-kind={kind} className="grid gap-3 p-4">
       {places.map(({ place, label, className }) => (
-        <button key={place} type="button" className={className} onClick={() => onPick(place)}>
+        <button
+          key={place}
+          type="button"
+          className={`${placeButtonClass} ${className}`}
+          onClick={() => onPick(place)}
+        >
           {label}
         </button>
       ))}
-      <button type="button" onClick={onCancel}>
+      <button
+        type="button"
+        className="rounded-xl px-3 py-2 text-sm text-ink underline"
+        onClick={onCancel}
+      >
         Cancel
       </button>
     </div>

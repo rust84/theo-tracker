@@ -75,15 +75,23 @@ export default function App() {
   const badge =
     events === undefined ? 'Checking…' : pooedToday(events, new Date()) ? 'Yes' : 'No'
 
+
   return (
-    <main>
-      <LogButtons />
-      <section aria-label="Pooed today?" className="p-4">
-        <h2>Pooed today?</h2>
+    <main className="min-h-screen bg-cream p-4 max-w-md mx-auto">
+      <section
+        aria-label="Pooed today?"
+        className={`rounded-2xl px-4 py-3 mb-4 flex items-center justify-between ${
+          badge === 'Yes' ? 'bg-green-600 text-white' : 'bg-honey/60 text-ink-strong'
+        }`}
+      >
+        <h2 className="text-sm font-semibold">Pooed today?</h2>
         <p aria-live="polite" className="text-2xl font-bold">
           {badge}
         </p>
       </section>
+      <div className={selected !== null ? 'hidden' : ''}>
+        <LogButtons />
+      </div>
       <InstallHint />
       <Timeline onOpen={(event) => setSelected(event)} />
       {selected !== null && (

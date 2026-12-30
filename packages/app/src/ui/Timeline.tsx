@@ -1,7 +1,9 @@
 import type { ToiletPlace } from '@theo/shared'
 import { useLiveQuery } from 'dexie-react-hooks'
+import type { ReactElement } from 'react'
 import { allEvents, type StoredEvent } from '../db'
 import { groupEventsByDay } from '../insights'
+import { AteIcon, PeeIcon, PooIcon, WokeIcon } from './icons'
 
 type TimelineProps = {
   onOpen: (event: StoredEvent) => void
@@ -36,11 +38,15 @@ function typeLabel(event: StoredEvent): string {
   return 'Toilet'
 }
 
-function iconFor(event: StoredEvent): string {
-  if (event.type === 'feed') return '🍽️'
-  if (event.type === 'wake') return '🌅'
+function iconFor(event: StoredEvent): ReactElement {
+  if (event.type === 'feed') return <AteIcon size={17} />
+  if (event.type === 'wake') return <WokeIcon size={17} />
   const details = event.details
-  return details !== undefined && 'kind' in details && details.kind === 'poo' ? '💩' : '💧'
+  return details !== undefined && 'kind' in details && details.kind === 'poo' ? (
+    <PooIcon size={17} />
+  ) : (
+    <PeeIcon size={17} />
+  )
 }
 
 function placeFor(event: StoredEvent): ToiletPlace | undefined {
@@ -58,30 +64,35 @@ export function Timeline({ onOpen }: TimelineProps) {
   if (groups.length === 0) return <p>No entries yet</p>
 
   return (
-    <section aria-label="Timeline">
-      <h2>Timeline</h2>
+    <section aria-label="Timeline" className="mt-4">
+      <h2 className="text-sm font-semibold text-ink">Timeline</h2>
       {groups.map((group) => (
-        <section key={group.key}>
-          <h3>{group.label}</h3>
-          <ul>
+        <section key={group.key} className="mt-3">
+          <h3 className="text-xs font-bold uppercase tracking-wide text-ink">{group.label}</h3>
+          <ul className="mt-1 grid gap-2">
             {group.events.map((event) => {
               const place = placeFor(event)
               return (
                 <li key={event.id}>
                   <button
                     type="button"
-                    className="flex w-full items-center gap-3 rounded-lg p-3 text-left"
+                    aria-label={`${formatTime(event.time)} ${typeLabel(event)}${
+                      place !== undefined ? ` ${placeLabels[place]}` : ''
+                    }`}
+                    className="flex w-full items-center gap-3 rounded-xl bg-white p-3 text-left shadow-sm"
                     data-event-type={event.type}
                     data-place={place}
                     onClick={() => onOpen(event)}
                   >
                     <span aria-hidden="true">{iconFor(event)}</span>
-                    <time dateTime={event.time}>{formatTime(event.time)}</time>
-                    <span>{typeLabel(event)}</span>
+                    <time dateTime={event.time} className="font-semibold text-ink">
+                      {formatTime(event.time)}
+                    </time>
+                    <span className="text-ink">{typeLabel(event)}</span>
                     {place !== undefined && (
                       <span
                         data-place={place}
-                        className={`rounded px-2 py-1 text-xs font-bold ${placeClasses[place]}`}
+                        className={`ml-auto rounded px-2 py-1 text-xs font-bold ${placeClasses[place]}`}
                       >
                         {placeLabels[place]}
                       </span>
