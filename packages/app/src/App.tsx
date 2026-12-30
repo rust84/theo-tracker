@@ -76,11 +76,14 @@ export default function App() {
     events === undefined ? 'Checking…' : pooedToday(events, new Date()) ? 'Yes' : 'No'
 
   return (
-    <main>
+    <main className="min-h-screen bg-cream p-4 max-w-md mx-auto">
       <LogButtons />
-      <section aria-label="Pooed today?" className="p-4">
-        <h2>Pooed today?</h2>
-        <p aria-live="polite" className="text-2xl font-bold">
+      <section
+        aria-label="Pooed today?"
+        className="bg-honey/60 rounded-2xl px-4 py-3 mt-4 flex items-center justify-between"
+      >
+        <h2 className="text-sm font-semibold text-ink">Pooed today?</h2>
+        <p aria-live="polite" className="text-2xl font-bold text-ink">
           {badge}
         </p>
       </section>

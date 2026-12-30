@@ -1,8 +1,9 @@
 import { makeEvent } from '@theo/shared'
 import type { AppEvent, ToiletKind } from '@theo/shared'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { addPendingEvent } from '../db'
 import { sync } from '../sync'
+import { AteIcon, PeeIcon, PooIcon, WokeIcon } from './icons'
 import { AteSheet } from './AteSheet'
 import { PlacePicker } from './PlacePicker'
 
@@ -12,7 +13,19 @@ type LogButtonsProps = {
 
 type LogButton = 'pee' | 'poo' | 'ate' | 'woke'
 
-const buttonClass = 'min-h-24 rounded-lg bg-gray-100 text-2xl font-bold text-gray-900'
+type ButtonStyle = {
+  className: string
+  icon: ReactElement
+}
+
+const buttonStyles: Record<LogButton, ButtonStyle> = {
+  pee: { className: 'bg-pee-soft', icon: <PeeIcon /> },
+  poo: { className: 'bg-poo-soft', icon: <PooIcon /> },
+  ate: { className: 'bg-ate-soft', icon: <AteIcon /> },
+  woke: { className: 'bg-woke-soft', icon: <WokeIcon /> },
+}
+
+const buttonClass = 'min-h-24 rounded-2xl flex flex-col items-center justify-center gap-1 font-bold text-xl text-ink'
 
 export function LogButtons({ onLogged }: LogButtonsProps) {
   const [toiletKind, setToiletKind] = useState<ToiletKind | null>(null)
@@ -78,34 +91,46 @@ export function LogButtons({ onLogged }: LogButtonsProps) {
     <div className="grid grid-cols-2 gap-4 p-4">
       <button
         type="button"
-        className={buttonClass}
+        className={`${buttonClass} ${buttonStyles.pee.className} ${
+          pending !== null || acknowledged === 'pee' ? 'disabled:opacity-60' : ''
+        } ${acknowledged === 'pee' ? 'ring-2 ring-honey' : ''}`}
         disabled={pending !== null || acknowledged === 'pee'}
         onClick={() => setToiletKind('pee')}
       >
+        {buttonStyles.pee.icon}
         {acknowledged === 'pee' ? 'Logged ✓' : 'Pee'}
       </button>
       <button
         type="button"
-        className={buttonClass}
+        className={`${buttonClass} ${buttonStyles.poo.className} ${
+          pending !== null || acknowledged === 'poo' ? 'disabled:opacity-60' : ''
+        } ${acknowledged === 'poo' ? 'ring-2 ring-honey' : ''}`}
         disabled={pending !== null || acknowledged === 'poo'}
         onClick={() => setToiletKind('poo')}
       >
+        {buttonStyles.poo.icon}
         {acknowledged === 'poo' ? 'Logged ✓' : 'Poo'}
       </button>
       <button
         type="button"
-        className={buttonClass}
+        className={`${buttonClass} ${buttonStyles.ate.className} ${
+          pending !== null || acknowledged === 'ate' ? 'disabled:opacity-60' : ''
+        } ${acknowledged === 'ate' ? 'ring-2 ring-honey' : ''}`}
         disabled={pending !== null || acknowledged === 'ate'}
         onClick={() => setAteOpen(true)}
       >
+        {buttonStyles.ate.icon}
         {acknowledged === 'ate' ? 'Logged ✓' : 'Ate'}
       </button>
       <button
         type="button"
-        className={buttonClass}
+        className={`${buttonClass} ${buttonStyles.woke.className} ${
+          pending !== null || acknowledged === 'woke' ? 'disabled:opacity-60' : ''
+        } ${acknowledged === 'woke' ? 'ring-2 ring-honey' : ''}`}
         disabled={pending !== null || acknowledged === 'woke'}
         onClick={() => void record(makeEvent('wake'), 'woke')}
       >
+        {buttonStyles.woke.icon}
         {acknowledged === 'woke' ? 'Logged ✓' : 'Woke'}
       </button>
     </div>
