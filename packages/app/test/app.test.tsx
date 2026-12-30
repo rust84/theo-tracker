@@ -76,6 +76,19 @@ it('starts live updates and renders the badge and timeline below the logging but
   expect(screen.getAllByRole('button')[0].textContent).toBe('Pee')
 })
 
+it('opening a timeline entry closes the place picker', async () => {
+  await addPendingEvent({ ...pooEvent(), type: 'toilet', details: { kind: 'pee', place: 'outside' } })
+  const { container } = render(<App />)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Poo' }))
+  expect(screen.getByRole('button', { name: 'Outside' })).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: /Pee/ }))
+  expect(await screen.findByText('Correct entry')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Outside' })).toBeNull()
+  expect(container.querySelector('main')?.textContent).not.toContain('Woke')
+})
+
 it('closes the correction sheet when the selected row is tombstoned', async () => {
   await openCorrectionSheet()
   const event = pooEvent()

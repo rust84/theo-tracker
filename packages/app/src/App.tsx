@@ -86,7 +86,7 @@ export default function App() {
           {badge}
         </p>
       </section>
-      <LogButtons />
+      {selected === null && <LogButtons />}
       <InstallHint />
       <Timeline onOpen={(event) => setSelected(event)} />
       {selected !== null && (
