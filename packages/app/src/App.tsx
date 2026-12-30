@@ -5,6 +5,7 @@ import { deleteEvent, replaceEventTime } from './events-ui'
 import { pooedToday } from './insights'
 import { startLiveUpdates, sync } from './sync'
 import { EntrySheet } from './ui/EntrySheet'
+import { InstallHint } from './ui/InstallHint'
 import { LogButtons } from './ui/LogButtons'
 import { Timeline } from './ui/Timeline'
 
@@ -83,6 +84,7 @@ export default function App() {
           {badge}
         </p>
       </section>
+      <InstallHint />
       <Timeline onOpen={(event) => setSelected(event)} />
       {selected !== null && (
         <EntrySheet key={selected.id} event={selected} onCorrect={correct} onDelete={remove} />
