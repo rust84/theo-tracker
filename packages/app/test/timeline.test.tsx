@@ -257,7 +257,7 @@ describe('timeline', () => {
   it('EntrySheet submits the corrected datetime-local value', () => {
     const onCorrect = vi.fn()
     const event = makeEvent({ time: localTime(29, 9, 0) })
-    render(<EntrySheet event={event} onCorrect={onCorrect} onDelete={() => undefined} />)
+    render(<EntrySheet event={event} onCorrect={onCorrect} onDelete={() => undefined} onCancel={() => undefined} />)
 
     const input = screen.getByLabelText('Time') as HTMLInputElement
     expect(input.type).toBe('datetime-local')
@@ -268,11 +268,59 @@ describe('timeline', () => {
     expect(onCorrect).toHaveBeenCalledWith('2026-12-29T09:15')
   })
 
-  it('EntrySheet deletes the selected event', () => {
+  it('EntrySheet cancel closes without correcting or deleting', () => {
+    const onCancel = vi.fn()
+    const onCorrect = vi.fn()
     const onDelete = vi.fn()
-    render(<EntrySheet event={makeEvent()} onCorrect={() => undefined} onDelete={onDelete} />)
+    render(
+      <EntrySheet
+        event={makeEvent()}
+        onCorrect={onCorrect}
+        onDelete={onDelete}
+        onCancel={onCancel}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(onCancel).toHaveBeenCalledTimes(1)
+    expect(onCorrect).not.toHaveBeenCalled()
+    expect(onDelete).not.toHaveBeenCalled()
+  })
+
+  it('EntrySheet first Delete tap asks for confirmation without deleting', () => {
+    const onDelete = vi.fn()
+    render(
+      <EntrySheet
+        event={makeEvent()}
+        onCorrect={() => undefined}
+        onDelete={onDelete}
+        onCancel={() => undefined}
+      />,
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+
+    expect(onDelete).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Confirm delete?' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it' }))
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy()
+    expect(onDelete).not.toHaveBeenCalled()
+  })
+
+  it('EntrySheet confirm delete deletes the selected event', () => {
+    const onDelete = vi.fn()
+    render(
+      <EntrySheet
+        event={makeEvent()}
+        onCorrect={() => undefined}
+        onDelete={onDelete}
+        onCancel={() => undefined}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete?' }))
 
     expect(onDelete).toHaveBeenCalledTimes(1)
   })

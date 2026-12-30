@@ -39,6 +39,11 @@ describe('loadConfig', () => {
     expect(config).toMatchObject({ port: 9000, sseTickMs: 250, householdId: 'theo' })
   })
 
+  it('clamps the SSE tick to a minimum of 100ms', () => {
+    expect(loadConfig({ ...requiredEnv, SSE_TICK_MS: '0' }).sseTickMs).toBe(100)
+    expect(loadConfig({ ...requiredEnv, SSE_TICK_MS: '99' }).sseTickMs).toBe(100)
+  })
+
   it('throws when SESSION_SECRET is missing', () => {
     expect(() => loadConfig({ ...requiredEnv, SESSION_SECRET: undefined })).toThrow(/SESSION_SECRET/)
   })

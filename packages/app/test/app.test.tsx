@@ -123,6 +123,16 @@ it('logs correction write failures with an operation label', async () => {
   }
 })
 
+it('cancel closes the correction sheet without writing', async () => {
+  await openCorrectionSheet()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+  await waitFor(() => expect(screen.queryByLabelText('Time')).toBeNull())
+  expect(replaceEventTimeMock).not.toHaveBeenCalled()
+  expect(deleteEventMock).not.toHaveBeenCalled()
+})
+
 it('logs delete write failures with an operation label', async () => {
   const error = new Error('write failed')
   deleteEventMock.mockRejectedValueOnce(error)
@@ -131,6 +141,7 @@ it('logs delete write failures with an operation label', async () => {
   try {
     await openCorrectionSheet()
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete?' }))
     await waitFor(() =>
       expect(consoleError).toHaveBeenCalledWith('Failed to delete entry', error),
     )

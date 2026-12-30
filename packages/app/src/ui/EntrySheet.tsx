@@ -5,6 +5,7 @@ type EntrySheetProps = {
   event: StoredEvent
   onCorrect: (newTime: string) => void
   onDelete: () => void
+  onCancel: () => void
 }
 
 function pad(value: number): string {
@@ -18,8 +19,9 @@ function toDateTimeLocal(value: string): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-export function EntrySheet({ event, onCorrect, onDelete }: EntrySheetProps) {
+export function EntrySheet({ event, onCorrect, onDelete, onCancel }: EntrySheetProps) {
   const [newTime, setNewTime] = useState(() => toDateTimeLocal(event.time))
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
 
   return (
     <form
@@ -38,10 +40,26 @@ export function EntrySheet({ event, onCorrect, onDelete }: EntrySheetProps) {
         onChange={(changeEvent) => setNewTime(changeEvent.target.value)}
         required
       />
-      <button type="button" onClick={onDelete}>
-        Delete
-      </button>
-      <button type="submit">Save</button>
+      {confirmingDelete ? (
+        <>
+          <button type="button" onClick={() => setConfirmingDelete(false)}>
+            Keep it
+          </button>
+          <button type="button" onClick={onDelete}>
+            Confirm delete?
+          </button>
+        </>
+      ) : (
+        <>
+          <button type="button" onClick={onCancel}>
+            Cancel
+          </button>
+          <button type="button" onClick={() => setConfirmingDelete(true)}>
+            Delete
+          </button>
+          <button type="submit">Save</button>
+        </>
+      )}
     </form>
   )
 }

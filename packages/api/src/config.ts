@@ -46,7 +46,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     oidcClientId: required(env, 'OIDC_CLIENT_ID'),
     oidcClientSecret: required(env, 'OIDC_CLIENT_SECRET'),
     baseUrl: required(env, 'BASE_URL'),
-    sseTickMs: numberValue(env.SSE_TICK_MS, 2000, 'SSE_TICK_MS'),
+    sseTickMs: Math.max(100, numberValue(env.SSE_TICK_MS, 2000, 'SSE_TICK_MS')),
     authBypassSubjects: bypassEnabled ? list(env.AUTH_BYPASS_SUBJECTS) : [],
   }
 }

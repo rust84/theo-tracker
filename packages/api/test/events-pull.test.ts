@@ -200,7 +200,8 @@ it('returns only rows with seq > since, ordered by seq', async () => {
 it('includes tombstoned events in pulls and parses their details', async () => {
   const original = makeToiletEvent()
   const [saved] = await pushEvents([original])
-  await pushEvents([{ ...original, tombstoned: true }])
+  const [tombstone] = await pushEvents([{ ...original, tombstoned: true }])
+  expect(tombstone.seq).toBeGreaterThan(saved.seq)
 
   const response = await getEvents(0)
 
@@ -209,7 +210,7 @@ it('includes tombstoned events in pulls and parses their details', async () => {
   expect(body.events).toHaveLength(1)
   expect(body.events[0]).toMatchObject({
     id: original.id,
-    seq: saved.seq,
+    seq: tombstone.seq,
     tombstoned: true,
     details: { kind: 'pee', place: 'outside' },
     author: 'alice',

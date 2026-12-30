@@ -36,20 +36,49 @@ async function expectOutsideEntry(page: Page, kind: 'Pee' | 'Poo'): Promise<void
   await expect(place).toHaveClass(/bg-green-600/)
 }
 
-test('a log on one phone appears on the other in both directions', async ({ browser }) => {
+test('poo propagation, pee propagation + reload, delete propagation, and re-login shell assertion', async ({ browser }) => {
   const contexts: BrowserContext[] = []
 
   try {
     const alice = await openDevice(browser, 'alice', contexts)
     const bob = await openDevice(browser, 'bob', contexts)
 
-    await logToilet(alice, 'Poo')
-    await expectOutsideEntry(bob, 'Poo')
+    await test.step('poo propagates from alice to bob', async () => {
+      await logToilet(alice, 'Poo')
+      await expectOutsideEntry(bob, 'Poo')
+    })
 
-    await logToilet(bob, 'Pee')
-    await expectOutsideEntry(bob, 'Pee')
-    await alice.reload()
-    await expectOutsideEntry(alice, 'Pee')
+    await test.step('pee propagates from bob to alice after reload', async () => {
+      await logToilet(bob, 'Pee')
+      await expectOutsideEntry(bob, 'Pee')
+      await alice.reload()
+      await expectOutsideEntry(alice, 'Pee')
+    })
+
+    await test.step('delete propagates to both timelines', async () => {
+      const alicePooEntry = alice
+        .getByRole('region', { name: 'Timeline' })
+        .getByRole('button', { name: /Poo/ })
+      await alicePooEntry.click()
+      await alice.getByRole('button', { name: 'Delete', exact: true }).click()
+      await alice.getByRole('button', { name: 'Confirm delete?', exact: true }).click()
+
+      await expect(alicePooEntry).toHaveCount(0, { timeout: syncTimeout })
+      const bobPooEntry = bob
+        .getByRole('region', { name: 'Timeline' })
+        .getByRole('button', { name: /Poo/ })
+      await expect(bobPooEntry).toHaveCount(0, { timeout: syncTimeout })
+    })
+
+    await test.step('auth navigation is not served the app shell after cookies are cleared', async () => {
+      await alice.context().clearCookies()
+      const response = await alice.goto('/auth/login')
+
+      expect(response?.status()).not.toBe(200)
+      await expect(alice.getByRole('button', { name: 'Poo', exact: true })).not.toBeVisible({
+        timeout: 1000,
+      })
+    })
   } finally {
     await Promise.all(contexts.map((context) => context.close()))
   }

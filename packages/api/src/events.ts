@@ -90,7 +90,9 @@ export function registerEventRoutes(app: Hono, deps: { db: Pool; config: Config 
         await client.query(
           `INSERT INTO events (id, household_id, author, type, time, logged_at, tombstoned, details)
            VALUES ${placeholders.join(', ')}
-           ON CONFLICT (id) DO UPDATE SET tombstoned = events.tombstoned OR EXCLUDED.tombstoned`,
+           ON CONFLICT (id) DO UPDATE SET
+             tombstoned = events.tombstoned OR EXCLUDED.tombstoned,
+             seq = CASE WHEN EXCLUDED.tombstoned AND NOT events.tombstoned THEN nextval('events_seq_seq') ELSE events.seq END`,
           values,
         )
       }

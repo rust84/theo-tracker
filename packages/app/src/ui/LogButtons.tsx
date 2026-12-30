@@ -35,7 +35,8 @@ export function LogButtons({ onLogged }: LogButtonsProps) {
     setPending(source)
     try {
       await addPendingEvent(event)
-    } catch {
+    } catch (error) {
+      console.error('Failed to log entry', error)
       pendingRef.current = null
       setPending(null)
       return

@@ -87,7 +87,13 @@ export default function App() {
       <InstallHint />
       <Timeline onOpen={(event) => setSelected(event)} />
       {selected !== null && (
-        <EntrySheet key={selected.id} event={selected} onCorrect={correct} onDelete={remove} />
+        <EntrySheet
+          key={selected.id}
+          event={selected}
+          onCorrect={correct}
+          onDelete={remove}
+          onCancel={() => setSelected(null)}
+        />
       )}
     </main>
   )

@@ -120,14 +120,21 @@ describe('logging UI', () => {
 
   it('contains a failed local write without logging or syncing', async () => {
     const user = userEvent.setup()
-    addPendingEventMock.mockRejectedValueOnce(new Error('write failed'))
+    const error = new Error('write failed')
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    addPendingEventMock.mockRejectedValueOnce(error)
     render(<LogButtons />)
 
-    await user.click(screen.getByRole('button', { name: 'Woke' }))
+    try {
+      await user.click(screen.getByRole('button', { name: 'Woke' }))
 
-    await waitFor(() => expect(addPendingEventMock).toHaveBeenCalledTimes(1))
-    expect(syncMock).not.toHaveBeenCalled()
-    expect(screen.queryByRole('alert')).toBeNull()
+      await waitFor(() => expect(addPendingEventMock).toHaveBeenCalledTimes(1))
+      expect(syncMock).not.toHaveBeenCalled()
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(consoleError).toHaveBeenCalledWith('Failed to log entry', error)
+    } finally {
+      consoleError.mockRestore()
+    }
   })
 
   it('ignores a fast second Woke tap', async () => {

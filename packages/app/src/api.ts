@@ -26,6 +26,8 @@ export function openStream(
 ): () => void {
   const source = new EventSource(`/api/events/stream?since=${encodeURIComponent(since)}`)
 
+  // Leave source.onerror unset: EventSource cannot introspect HTTP status codes;
+  // 401-driven re-login is handled by the next visibility-sync.
   source.onmessage = (event: MessageEvent<string>) => {
     const payload = JSON.parse(event.data) as { events: WireEvent[]; cursor: number }
     onEvents(payload.events)

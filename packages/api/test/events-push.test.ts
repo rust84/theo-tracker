@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from 'node:crypto'
-import type { AppEvent } from '@theo/shared'
+import type { AppEvent, WireEvent } from '@theo/shared'
 import { Pool } from 'pg'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app'
@@ -105,6 +105,19 @@ interface SavedResponse {
   saved: { id: string; seq: number }[]
 }
 
+async function pushEvents(events: AppEvent[], sub = 'alice'): Promise<SavedResponse['saved']> {
+  const response = await postBatch({ events }, sub)
+  expect(response.status).toBe(200)
+  const body = (await response.json()) as SavedResponse
+  return body.saved
+}
+
+function getEvents(since: number, sub = 'bob') {
+  return app!.request(`/api/events?since=${since}`, {
+    headers: { Cookie: `theo_session=${makeSessionCookie(sub)}` },
+  })
+}
+
 it('saves a batch and returns per-event seqs', async () => {
   const first = makeEvent()
   const second = makeToiletEvent()
@@ -143,32 +156,62 @@ it('is idempotent: re-posting the same batch returns the same seqs and adds no r
 
 it('pushing a tombstoned copy of a known id flips the stored row to tombstoned, one-way', async () => {
   const original = makeToiletEvent()
-  const firstResponse = await postBatch({ events: [original] })
-  expect(firstResponse.status).toBe(200)
+  const [live] = await pushEvents([original])
+  const [liveRetry] = await pushEvents([original])
+  expect(liveRetry.seq).toBe(live.seq)
 
-  const liveRetryResponse = await postBatch({ events: [original] })
-  expect(liveRetryResponse.status).toBe(200)
   let stored = await db!.query<{ tombstoned: boolean }>(
     'SELECT tombstoned FROM events WHERE id = $1',
     [original.id],
   )
   expect(stored.rows[0].tombstoned).toBe(false)
 
-  const tombstoneResponse = await postBatch({ events: [{ ...original, tombstoned: true }] })
-  expect(tombstoneResponse.status).toBe(200)
+  const [tombstone] = await pushEvents([{ ...original, tombstoned: true }])
+  expect(tombstone.seq).toBeGreaterThan(live.seq)
   stored = await db!.query<{ tombstoned: boolean }>(
     'SELECT tombstoned FROM events WHERE id = $1',
     [original.id],
   )
   expect(stored.rows[0].tombstoned).toBe(true)
 
-  const liveResponse = await postBatch({ events: [original] })
-  expect(liveResponse.status).toBe(200)
+  const [tombstoneRetry] = await pushEvents([{ ...original, tombstoned: true }])
+  expect(tombstoneRetry.seq).toBe(tombstone.seq)
+  const [liveAfterTombstone] = await pushEvents([original])
+  expect(liveAfterTombstone.seq).toBe(tombstone.seq)
   stored = await db!.query<{ tombstoned: boolean }>(
     'SELECT tombstoned FROM events WHERE id = $1',
     [original.id],
   )
   expect(stored.rows[0].tombstoned).toBe(true)
+})
+
+it('delivers a first tombstone flip to a caught-up cursor and keeps retries idempotent', async () => {
+  const original = makeToiletEvent()
+  const [live] = await pushEvents([original])
+
+  const initialPull = await getEvents(live.seq)
+  expect(initialPull.status).toBe(200)
+  expect(await initialPull.json()).toEqual({ events: [], cursor: live.seq })
+
+  const [tombstone] = await pushEvents([{ ...original, tombstoned: true }])
+  expect(tombstone.seq).toBeGreaterThan(live.seq)
+
+  const flippedPull = await getEvents(live.seq)
+  expect(flippedPull.status).toBe(200)
+  const flippedBody = (await flippedPull.json()) as { events: WireEvent[]; cursor: number }
+  expect(flippedBody.events).toHaveLength(1)
+  expect(flippedBody.events[0]).toMatchObject({
+    id: original.id,
+    seq: tombstone.seq,
+    tombstoned: true,
+  })
+  expect(flippedBody.cursor).toBe(tombstone.seq)
+
+  const [tombstoneRetry] = await pushEvents([{ ...original, tombstoned: true }])
+  expect(tombstoneRetry.seq).toBe(tombstone.seq)
+  const retryPull = await getEvents(tombstone.seq)
+  expect(retryPull.status).toBe(200)
+  expect(await retryPull.json()).toEqual({ events: [], cursor: tombstone.seq })
 })
 
 it('rejects an invalid event with 400', async () => {
