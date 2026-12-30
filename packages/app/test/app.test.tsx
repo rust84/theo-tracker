@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import type { AppEvent } from '@theo/shared'
-import { cleanup, render, screen } from '@testing-library/react'
+import type { AppEvent, WireEvent } from '@theo/shared'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import React from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from '../src/App'
-import { addPendingEvent, db } from '../src/db'
+import { addPendingEvent, db, upsertPulled } from '../src/db'
+import { deleteEvent, replaceEventTime } from '../src/events-ui'
 import { startLiveUpdates } from '../src/sync'
 
 vi.mock('../src/sync', () => ({
@@ -12,7 +13,14 @@ vi.mock('../src/sync', () => ({
   sync: vi.fn().mockResolvedValue({ pushed: 0, pulled: 0 }),
 }))
 
+vi.mock('../src/events-ui', () => ({
+  replaceEventTime: vi.fn(),
+  deleteEvent: vi.fn(),
+}))
+
 const startLiveUpdatesMock = vi.mocked(startLiveUpdates)
+const replaceEventTimeMock = vi.mocked(replaceEventTime)
+const deleteEventMock = vi.mocked(deleteEvent)
 
 function localTime(hour: number, minute: number): string {
   return new Date(2026, 11, 29, hour, minute).toISOString()
@@ -29,11 +37,22 @@ function pooEvent(): AppEvent {
   }
 }
 
+async function openCorrectionSheet(): Promise<void> {
+  await addPendingEvent(pooEvent())
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: /07:30/ }))
+  expect(screen.getByLabelText('Time')).toBeTruthy()
+}
+
 beforeEach(async () => {
   await db.open()
   await db.events.clear()
   await db.meta.clear()
   startLiveUpdatesMock.mockClear()
+  replaceEventTimeMock.mockReset()
+  deleteEventMock.mockReset()
+  replaceEventTimeMock.mockResolvedValue(undefined)
+  deleteEventMock.mockResolvedValue(undefined)
 })
 
 afterEach(() => {
@@ -55,4 +74,67 @@ it('starts live updates and renders the badge and timeline below the logging but
   expect(screen.getByRole('heading', { name: 'Pooed today?' })).toBeTruthy()
   expect(screen.getByRole('heading', { name: 'Timeline' })).toBeTruthy()
   expect(screen.getAllByRole('button')[0].textContent).toBe('Pee')
+})
+
+it('closes the correction sheet when the selected row is tombstoned', async () => {
+  await openCorrectionSheet()
+  const event = pooEvent()
+  const tombstone: WireEvent = {
+    ...event,
+    seq: 9,
+    author: 'partner',
+    householdId: 'theo',
+    tombstoned: true,
+  }
+
+  await act(async () => {
+    await upsertPulled([tombstone])
+  })
+
+  await waitFor(() => expect(screen.queryByLabelText('Time')).toBeNull())
+})
+
+it('schedules a rollover at the next local midnight', () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 11, 29, 23, 59, 0))
+  const timeoutSpy = vi.spyOn(globalThis, 'setTimeout')
+
+  try {
+    render(<App />)
+    expect(timeoutSpy).toHaveBeenCalledWith(expect.any(Function), 60_000)
+  } finally {
+    timeoutSpy.mockRestore()
+  }
+})
+
+it('logs correction write failures with an operation label', async () => {
+  const error = new Error('write failed')
+  replaceEventTimeMock.mockRejectedValueOnce(error)
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+  try {
+    await openCorrectionSheet()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(consoleError).toHaveBeenCalledWith('Failed to correct entry', error),
+    )
+  } finally {
+    consoleError.mockRestore()
+  }
+})
+
+it('logs delete write failures with an operation label', async () => {
+  const error = new Error('write failed')
+  deleteEventMock.mockRejectedValueOnce(error)
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+  try {
+    await openCorrectionSheet()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    await waitFor(() =>
+      expect(consoleError).toHaveBeenCalledWith('Failed to delete entry', error),
+    )
+  } finally {
+    consoleError.mockRestore()
+  }
 })

@@ -3,7 +3,7 @@ import type { AppEvent, WireEvent } from '@theo/shared'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { addPendingEvent, allEvents, db, upsertPulled } from '../src/db'
+import { addPendingEvent, allEvents, db, pendingEvents, upsertPulled } from '../src/db'
 import { deleteEvent, replaceEventTime } from '../src/events-ui'
 import { groupEventsByDay } from '../src/insights'
 import { EntrySheet } from '../src/ui/EntrySheet'
@@ -192,6 +192,66 @@ describe('timeline', () => {
     })
 
     expect(await screen.findByText('07:10')).toBeTruthy()
+  })
+
+  it('correction on a tombstoned row is a no-op', async () => {
+    const original = makeWireEvent({
+      id: correctionId,
+      tombstoned: true,
+      seq: 12,
+      author: 'alice',
+    })
+    await upsertPulled([original])
+
+    await replaceEventTime(original.id, new Date(2026, 11, 29, 9, 15))
+
+    expect(await allEvents()).toHaveLength(1)
+    expect(await db.events.get(original.id)).toMatchObject({
+      tombstoned: true,
+      syncState: 'synced',
+      seq: 12,
+      author: 'alice',
+    })
+    expect(await pendingEvents()).toHaveLength(0)
+  })
+
+  it('delete on a tombstoned row is a no-op', async () => {
+    const original = makeWireEvent({
+      id: correctionId,
+      tombstoned: true,
+      seq: 12,
+      author: 'alice',
+    })
+    await upsertPulled([original])
+
+    await deleteEvent(original.id)
+
+    expect(await allEvents()).toHaveLength(1)
+    expect(await db.events.get(original.id)).toMatchObject({
+      tombstoned: true,
+      syncState: 'synced',
+      seq: 12,
+      author: 'alice',
+    })
+    expect(await pendingEvents()).toHaveLength(0)
+  })
+
+  it('uses day keys rather than colliding display labels', () => {
+    const oldEvent = makeEvent({
+      id: '40000000-0000-4000-8000-000000000007',
+      time: new Date(2024, 11, 29, 12, 0).toISOString(),
+      loggedAt: new Date(2024, 11, 29, 12, 0).toISOString(),
+    })
+    const newEvent = makeEvent({
+      id: '40000000-0000-4000-8000-000000000008',
+      time: new Date(2030, 11, 29, 12, 0).toISOString(),
+      loggedAt: new Date(2030, 11, 29, 12, 0).toISOString(),
+    })
+
+    const groups = groupEventsByDay([oldEvent, newEvent], new Date(2031, 0, 1, 8, 0))
+
+    expect(groups.map((group) => group.label)).toEqual(['Sun 29 Dec', 'Sun 29 Dec'])
+    expect(groups.map((group) => group.key)).toEqual(['2030-12-29', '2024-12-29'])
   })
 
   it('EntrySheet submits the corrected datetime-local value', () => {

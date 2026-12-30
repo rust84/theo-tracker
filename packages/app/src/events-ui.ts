@@ -21,7 +21,8 @@ export async function replaceEventTime(id: string, newTime: Date): Promise<void>
 
   await db.transaction('rw', db.events, async () => {
     const stored = await db.events.get(id)
-    if (stored === undefined) return
+    // A partner may have tombstoned the row while the sheet was open.
+    if (stored === undefined || stored.tombstoned) return
 
     await db.events.put(tombstone(stored))
 
@@ -41,6 +42,7 @@ export async function replaceEventTime(id: string, newTime: Date): Promise<void>
 export async function deleteEvent(id: string): Promise<void> {
   await db.transaction('rw', db.events, async () => {
     const stored = await db.events.get(id)
-    if (stored !== undefined) await db.events.put(tombstone(stored))
+    if (stored === undefined || stored.tombstoned) return
+    await db.events.put(tombstone(stored))
   })
 }

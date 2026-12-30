@@ -61,7 +61,7 @@ export function Timeline({ onOpen }: TimelineProps) {
     <section aria-label="Timeline">
       <h2>Timeline</h2>
       {groups.map((group) => (
-        <section key={group.label}>
+        <section key={group.key}>
           <h3>{group.label}</h3>
           <ul>
             {group.events.map((event) => {

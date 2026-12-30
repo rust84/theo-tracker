@@ -1,6 +1,7 @@
 import type { StoredEvent } from './db'
 
 export type DayGroup = {
+  key: string
   label: string
   events: StoredEvent[]
 }
@@ -66,6 +67,7 @@ export function groupEventsByDay(events: StoredEvent[], now: Date): DayGroup[] {
   return Array.from(buckets.values())
     .sort((a, b) => b.key.localeCompare(a.key))
     .map((bucket) => ({
+      key: bucket.key,
       label:
         bucket.key === todayKey
           ? 'Today'

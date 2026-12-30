@@ -10,11 +10,36 @@ import { Timeline } from './ui/Timeline'
 
 export default function App() {
   const [selected, setSelected] = useState<StoredEvent | null>(null)
+  // A tick forces the badge to recompute after local midnight.
+  const [, setMidnightTick] = useState(0)
   const events = useLiveQuery(() => allEvents(), [])
 
   useEffect(() => {
     const stop = startLiveUpdates()
     return stop
+  }, [])
+
+  useEffect(() => {
+    if (selected === null || events === undefined) return
+    const current = events.find((event) => event.id === selected.id)
+    if (current === undefined || current.tombstoned) setSelected(null)
+  }, [events, selected])
+
+  useEffect(() => {
+    let timeout: ReturnType<typeof setTimeout> | undefined
+    const scheduleRollover = (): void => {
+      const now = new Date()
+      const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+      timeout = setTimeout(() => {
+        setMidnightTick((tick) => tick + 1)
+        scheduleRollover()
+      }, Math.max(0, nextMidnight.getTime() - now.getTime()))
+    }
+
+    scheduleRollover()
+    return () => {
+      if (timeout !== undefined) clearTimeout(timeout)
+    }
   }, [])
 
   const correct = (newTime: string): void => {
@@ -25,8 +50,12 @@ export default function App() {
     const event = selected
     setSelected(null)
     void replaceEventTime(event.id, corrected)
-      .then(() => sync())
-      .catch(() => undefined)
+      .then(() => {
+        void sync().catch(() => undefined)
+      })
+      .catch((error: unknown) => {
+        console.error('Failed to correct entry', error)
+      })
   }
 
   const remove = (): void => {
@@ -34,8 +63,12 @@ export default function App() {
     const event = selected
     setSelected(null)
     void deleteEvent(event.id)
-      .then(() => sync())
-      .catch(() => undefined)
+      .then(() => {
+        void sync().catch(() => undefined)
+      })
+      .catch((error: unknown) => {
+        console.error('Failed to delete entry', error)
+      })
   }
 
   const badge =
