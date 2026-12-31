@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import type { ReactElement } from 'react'
 import { allEvents, type StoredEvent } from '../db'
 import { groupEventsByDay } from '../insights'
-import { AteIcon, PeeIcon, PooIcon, WokeIcon } from './icons'
+import { AteIcon, PeeIcon, PooIcon, WalkIcon, WokeIcon } from './icons'
 
 type TimelineProps = {
   onOpen: (event: StoredEvent) => void
@@ -32,7 +32,8 @@ function formatTime(value: string): string {
 
 function typeLabel(event: StoredEvent): string {
   if (event.type === 'feed') return 'Ate'
-  if (event.type === 'wake') return 'Woke'
+  if (event.type === 'wake') return 'Nap'
+  if (event.type === 'walk') return 'Walk'
   const details = event.details
   if (details !== undefined && 'kind' in details) return details.kind === 'poo' ? 'Poo' : 'Pee'
   return 'Toilet'
@@ -41,6 +42,7 @@ function typeLabel(event: StoredEvent): string {
 function iconFor(event: StoredEvent): ReactElement {
   if (event.type === 'feed') return <AteIcon size={17} />
   if (event.type === 'wake') return <WokeIcon size={17} />
+  if (event.type === 'walk') return <WalkIcon size={17} />
   const details = event.details
   return details !== undefined && 'kind' in details && details.kind === 'poo' ? (
     <PooIcon size={17} />
