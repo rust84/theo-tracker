@@ -87,7 +87,7 @@ it('opening a timeline entry closes the place picker', async () => {
   fireEvent.click(timelineEntry)
   expect(await screen.findByText('Correct entry')).toBeTruthy()
   console.log('DBG-POST-SHEET:', screen.getAllByRole('button').map(b => b.getAttribute('aria-label') || b.textContent).join(' | '), '|| hidden-wrapper:', !!container.querySelector('main .hidden'))
-  expect(container.querySelector('main')?.textContent).not.toContain('Woke')
+  expect(container.querySelector('main')?.textContent).not.toContain('Nap')
 }, 15000)
 
 it('closes the correction sheet when the selected row is tombstoned', async () => {

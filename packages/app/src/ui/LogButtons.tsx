@@ -3,7 +3,7 @@ import type { AppEvent, ToiletKind } from '@theo/shared'
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { addPendingEvent } from '../db'
 import { sync } from '../sync'
-import { AteIcon, PeeIcon, PooIcon, WokeIcon } from './icons'
+import { AteIcon, PeeIcon, PooIcon, WalkIcon, WokeIcon } from './icons'
 import { AteSheet } from './AteSheet'
 import { PlacePicker } from './PlacePicker'
 
@@ -11,7 +11,7 @@ type LogButtonsProps = {
   onLogged?: () => void
 }
 
-type LogButton = 'pee' | 'poo' | 'ate' | 'woke'
+type LogButton = 'pee' | 'poo' | 'ate' | 'woke' | 'walk'
 
 type ButtonStyle = {
   className: string
@@ -23,6 +23,7 @@ const buttonStyles: Record<LogButton, ButtonStyle> = {
   poo: { className: 'bg-poo-soft', icon: <PooIcon /> },
   ate: { className: 'bg-ate-soft', icon: <AteIcon /> },
   woke: { className: 'bg-woke-soft', icon: <WokeIcon /> },
+  walk: { className: 'bg-woke-soft', icon: <WalkIcon /> },
 }
 
 const buttonClass = 'min-h-24 rounded-2xl flex flex-col items-center justify-center gap-1 font-bold text-xl text-ink'
@@ -88,10 +89,10 @@ export function LogButtons({ onLogged }: LogButtonsProps) {
   }
 
   return (
-    <div className="grid grid-cols-2 gap-4 p-4">
+    <div className="grid grid-cols-6 gap-4 p-4">
       <button
         type="button"
-        className={`${buttonClass} ${buttonStyles.pee.className} ${
+        className={`${buttonClass} col-span-3 ${buttonStyles.pee.className} ${
           pending !== null || acknowledged === 'pee' ? 'disabled:opacity-60' : ''
         } ${acknowledged === 'pee' ? 'ring-2 ring-honey' : ''}`}
         disabled={pending !== null || acknowledged === 'pee'}
@@ -102,7 +103,7 @@ export function LogButtons({ onLogged }: LogButtonsProps) {
       </button>
       <button
         type="button"
-        className={`${buttonClass} ${buttonStyles.poo.className} ${
+        className={`${buttonClass} col-span-3 ${buttonStyles.poo.className} ${
           pending !== null || acknowledged === 'poo' ? 'disabled:opacity-60' : ''
         } ${acknowledged === 'poo' ? 'ring-2 ring-honey' : ''}`}
         disabled={pending !== null || acknowledged === 'poo'}
@@ -113,7 +114,7 @@ export function LogButtons({ onLogged }: LogButtonsProps) {
       </button>
       <button
         type="button"
-        className={`${buttonClass} ${buttonStyles.ate.className} ${
+        className={`${buttonClass} col-span-2 ${buttonStyles.ate.className} ${
           pending !== null || acknowledged === 'ate' ? 'disabled:opacity-60' : ''
         } ${acknowledged === 'ate' ? 'ring-2 ring-honey' : ''}`}
         disabled={pending !== null || acknowledged === 'ate'}
@@ -124,14 +125,25 @@ export function LogButtons({ onLogged }: LogButtonsProps) {
       </button>
       <button
         type="button"
-        className={`${buttonClass} ${buttonStyles.woke.className} ${
+        className={`${buttonClass} col-span-2 ${buttonStyles.woke.className} ${
           pending !== null || acknowledged === 'woke' ? 'disabled:opacity-60' : ''
         } ${acknowledged === 'woke' ? 'ring-2 ring-honey' : ''}`}
         disabled={pending !== null || acknowledged === 'woke'}
         onClick={() => void record(makeEvent('wake'), 'woke')}
       >
         {buttonStyles.woke.icon}
-        {acknowledged === 'woke' ? 'Logged ✓' : 'Woke'}
+        {acknowledged === 'woke' ? 'Logged ✓' : 'Nap'}
+      </button>
+      <button
+        type="button"
+        className={`${buttonClass} col-span-2 ${buttonStyles.walk.className} ${
+          pending !== null || acknowledged === 'walk' ? 'disabled:opacity-60' : ''
+        } ${acknowledged === 'walk' ? 'ring-2 ring-honey' : ''}`}
+        disabled={pending !== null || acknowledged === 'walk'}
+        onClick={() => void record(makeEvent('walk'), 'walk')}
+      >
+        {buttonStyles.walk.icon}
+        {acknowledged === 'walk' ? 'Logged ✓' : 'Walk'}
       </button>
     </div>
   )

@@ -78,6 +78,14 @@ describe('timeline', () => {
     expect(groups[1].events.map((event) => event.id)).toEqual([poo.id])
   })
 
+  it('renders a walk event with the Walk label', async () => {
+    await addPendingEvent(makeEvent({ type: 'walk', time: localTime(29, 8, 5), loggedAt: localTime(29, 8, 5) }))
+
+    render(<Timeline onOpen={() => undefined} />)
+
+    expect(await screen.findByRole('button', { name: '08:05 Walk' })).toBeTruthy()
+  })
+
   it('excludes tombstoned events', async () => {
     await addPendingEvent(makeEvent({ id: wakeId, time: localTime(29, 8, 5) }))
     await addPendingEvent(

@@ -1,4 +1,4 @@
-export type EventType = 'feed' | 'toilet' | 'wake'
+export type EventType = 'feed' | 'toilet' | 'wake' | 'walk'
 export type ToiletKind = 'pee' | 'poo'
 export type ToiletPlace = 'outside' | 'pad' | 'accident'
 

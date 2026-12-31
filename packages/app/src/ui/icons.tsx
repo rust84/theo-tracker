@@ -93,3 +93,19 @@ export function WokeIcon({ size = 30 }: IconProps) {
     </svg>
   )
 }
+
+export function WalkIcon({ size = 30 }: IconProps) {
+  return (
+    <svg {...iconProps(size)}>
+      <circle cx="13.2" cy="4.8" r="2.2" fill="#8B5E34" />
+      <path
+        d="M12.4 8.2 10 13l3.5 2.1-2.2 5.4M10.4 10.2 6 12.4M13.5 15.1l4.4 1.3M12 15.2l-4.7 4.5"
+        fill="none"
+        stroke="#8B5E34"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
