@@ -150,7 +150,7 @@ it('handles a future-dated event without breaking grouping', () => {
       syncState: 'pending',
     })
     expect(tombstone?.seq).toBeUndefined()
-    expect(tombstone?.author).toBeUndefined()
+    expect(tombstone?.author).toBe('alice')
 
     const replacement = rows.find((event) => event.id !== original.id)
     expect(replacement).toBeDefined()
@@ -168,6 +168,34 @@ it('handles a future-dated event without breaking grouping', () => {
     expect(replacement.author).toBeUndefined()
     expect(Date.parse(replacement.loggedAt)).toBeGreaterThanOrEqual(before)
     expect(Date.parse(replacement.loggedAt)).toBeLessThanOrEqual(Date.now())
+  })
+
+  it('keeps the creator audit line on a replacement before sync', async () => {
+    const original = makeWireEvent({
+      id: correctionId,
+      seq: 12,
+      author: 'alice',
+    })
+    await upsertPulled([original])
+
+    await replaceEventTime(original.id, new Date(2026, 11, 29, 9, 15))
+    const replacement = (await allEvents()).find((event) => event.id !== original.id)
+    if (replacement === undefined) throw new Error('replacement was not written')
+
+    render(
+      <Timeline
+        onOpen={() => undefined}
+        editor={{
+          eventId: replacement.id,
+          onCorrect: () => undefined,
+          onDelete: () => undefined,
+          onCancel: () => undefined,
+        }}
+      />,
+    )
+
+    expect(await screen.findByText(/Created by alice/)).toBeTruthy()
+    expect(screen.queryByText(/Last modified by/)).toBeNull()
   })
 
   it('preserves an existing correction link on the tombstone when correcting a replacement', async () => {
@@ -205,7 +233,7 @@ it('handles a future-dated event without breaking grouping', () => {
       time: original.time,
     })
     expect(tombstone?.seq).toBeUndefined()
-    expect(tombstone?.author).toBeUndefined()
+    expect(tombstone?.author).toBe('alice')
   })
 
   it('timeline re-renders when a pulled event is upserted', async () => {

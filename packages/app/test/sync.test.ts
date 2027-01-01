@@ -180,6 +180,30 @@ describe('sync engine', () => {
     expect(await pendingEvents()).toHaveLength(0)
   })
 
+  it('stores the author from an equal-seq pull after a push', async () => {
+    const wake = makeAppEvent()
+    await addPendingEvent(wake)
+    const pulled = makeWireEvent({ seq: 12, author: 'alice' })
+
+    server.use(
+      http.post('http://localhost/api/events/batch', () =>
+        HttpResponse.json({ saved: [{ id: wake.id, seq: 12 }] }),
+      ),
+      http.get('http://localhost/api/events', () =>
+        HttpResponse.json({ events: [pulled], cursor: 12 }),
+      ),
+    )
+
+    const { sync } = await import('../src/sync')
+    await sync()
+
+    expect(await db.events.get(wake.id)).toMatchObject({
+      seq: 12,
+      author: 'alice',
+      syncState: 'synced',
+    })
+  })
+
   it('pushes a pending replacement with its correction link and without server-only fields', async () => {
     const replacement = makeWireEvent({
       id: wakeId,
