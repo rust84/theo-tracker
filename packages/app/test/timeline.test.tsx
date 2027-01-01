@@ -250,6 +250,41 @@ it('handles a future-dated event without breaking grouping', () => {
     expect(heading.closest('li')).toBe(entry.closest('li'))
   })
 
+  it('shows audit details only when the selected entry has audit data', async () => {
+    const original = makeWireEvent({
+      id: correctionId,
+      time: localTime(29, 9, 0),
+      loggedAt: localTime(29, 9, 0),
+      tombstoned: true,
+      seq: 12,
+      author: 'alice',
+    })
+    const correction = makeWireEvent({
+      id: pulledId,
+      replacesId: original.id,
+      time: localTime(29, 9, 15),
+      loggedAt: localTime(29, 9, 15),
+      seq: 13,
+      author: 'bob',
+    })
+    await upsertPulled([original, correction])
+    await addPendingEvent(makeEvent())
+    const editor = (eventId: string) => ({
+      eventId,
+      onCorrect: () => undefined,
+      onDelete: () => undefined,
+      onCancel: () => undefined,
+    })
+
+    const view = render(<Timeline onOpen={() => undefined} editor={editor(wakeId)} />)
+    expect(await screen.findByRole('heading', { name: 'Correct entry' })).toBeTruthy()
+    expect(screen.queryByText(/Created by|Last modified by/)).toBeNull()
+
+    view.rerender(<Timeline onOpen={() => undefined} editor={editor(pulledId)} />)
+    expect(await screen.findByText(/Created by alice/)).toBeTruthy()
+    expect(screen.getByText(/Last modified by bob/)).toBeTruthy()
+  })
+
   it('correction on a tombstoned row is a no-op', async () => {
     const original = makeWireEvent({
       id: correctionId,

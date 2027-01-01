@@ -1,6 +1,7 @@
 import type { ToiletPlace } from '@theo/shared'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { ReactElement } from 'react'
+import { entryAudit } from '../audit'
 import { allEvents, type StoredEvent } from '../db'
 import { groupEventsByDay } from '../insights'
 import { EntrySheet } from './EntrySheet'
@@ -110,6 +111,7 @@ export function Timeline({ onOpen, editor }: TimelineProps) {
                   {editor !== undefined && editor.eventId === event.id && (
                     <EntrySheet
                       event={event}
+                      audit={entryAudit(events, event)}
                       onCorrect={editor.onCorrect}
                       onDelete={editor.onDelete}
                       onCancel={editor.onCancel}
