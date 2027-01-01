@@ -82,6 +82,7 @@ function toAppEvent(event: AppEvent): AppEvent {
     tombstoned: event.tombstoned,
   }
   if (event.details !== undefined) appEvent.details = event.details
+  if (event.replacesId !== undefined) appEvent.replacesId = event.replacesId
   return appEvent
 }
 
@@ -91,6 +92,7 @@ function eventContent(event: AppEvent): string {
     time: event.time,
     loggedAt: event.loggedAt,
     tombstoned: event.tombstoned,
+    replacesId: event.replacesId,
     details: event.details,
   })
 }

@@ -180,6 +180,59 @@ describe('sync engine', () => {
     expect(await pendingEvents()).toHaveLength(0)
   })
 
+  it('pushes a pending replacement with its correction link and without server-only fields', async () => {
+    const replacement = makeWireEvent({
+      id: wakeId,
+      replacesId: peeId,
+      seq: 12,
+      author: 'alice',
+    })
+    await addPendingEvent(replacement)
+
+    let pushed: AppEvent[] = []
+    server.use(
+      http.post('http://localhost/api/events/batch', async ({ request }) => {
+        const body = (await request.json()) as { events: AppEvent[] }
+        pushed = body.events
+        return HttpResponse.json({
+          saved: body.events.map((event) => ({ id: event.id, seq: 12 })),
+        })
+      }),
+    )
+    mockEmptyPull()
+
+    const { sync } = await import('../src/sync')
+    await sync()
+
+    expect(pushed).toHaveLength(1)
+    expect(pushed[0]).toMatchObject({ id: wakeId, replacesId: peeId })
+    expect(pushed[0]).not.toHaveProperty('seq')
+    expect(pushed[0]).not.toHaveProperty('author')
+    expect(pushed[0]).not.toHaveProperty('householdId')
+  })
+
+  it('does not mark a row synced when only its correction link changes during a push', async () => {
+    const original = makeAppEvent({ id: cursorId, replacesId: wakeId })
+    await addPendingEvent(original)
+
+    server.use(
+      http.post('http://localhost/api/events/batch', async () => {
+        await addPendingEvent({ ...original, replacesId: peeId })
+        return HttpResponse.json({ saved: [{ id: original.id, seq: 12 }] })
+      }),
+    )
+    mockEmptyPull()
+
+    const { sync } = await import('../src/sync')
+    await sync()
+
+    expect(await db.events.get(original.id)).toMatchObject({
+      replacesId: peeId,
+      syncState: 'pending',
+    })
+    expect(await pendingEvents()).toHaveLength(1)
+  })
+
   it('pulls since the cursor and upserts results', async () => {
     await upsertPulled([makeWireEvent({ id: cursorId, seq: 4 })])
     const tombstone = makeWireEvent({ seq: 8, tombstoned: true })

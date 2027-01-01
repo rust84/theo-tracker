@@ -156,6 +156,7 @@ it('handles a future-dated event without breaking grouping', () => {
     expect(replacement).toBeDefined()
     if (replacement === undefined) throw new Error('replacement was not written')
     expect(replacement).toMatchObject({
+      replacesId: original.id,
       type: original.type,
       details: original.details,
       time: corrected.toISOString(),
@@ -167,6 +168,23 @@ it('handles a future-dated event without breaking grouping', () => {
     expect(replacement.author).toBeUndefined()
     expect(Date.parse(replacement.loggedAt)).toBeGreaterThanOrEqual(before)
     expect(Date.parse(replacement.loggedAt)).toBeLessThanOrEqual(Date.now())
+  })
+
+  it('preserves an existing correction link on the tombstone when correcting a replacement', async () => {
+    const original = makeWireEvent({
+      id: correctionId,
+      replacesId: wakeId,
+      seq: 12,
+      author: 'alice',
+    })
+    await upsertPulled([original])
+
+    await replaceEventTime(original.id, new Date(2026, 11, 29, 9, 15))
+
+    expect(await db.events.get(original.id)).toMatchObject({
+      tombstoned: true,
+      replacesId: wakeId,
+    })
   })
 
   it('delete marks the original tombstoned and pending, with no replacement', async () => {

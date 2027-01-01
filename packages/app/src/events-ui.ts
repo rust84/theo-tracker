@@ -10,6 +10,7 @@ function tombstone(stored: StoredEvent): AppEvent & { syncState: 'pending' } {
     tombstoned: true,
   }
   if (stored.details !== undefined) event.details = stored.details
+  if (stored.replacesId !== undefined) event.replacesId = stored.replacesId
 
   // Put a clean local row: server seq/author/household fields must not leak
   // into the pending outbox entry.
@@ -28,6 +29,7 @@ export async function replaceEventTime(id: string, newTime: Date): Promise<void>
 
     const replacement: AppEvent = {
       id: crypto.randomUUID(),
+      replacesId: stored.id,
       type: stored.type,
       time: newTime.toISOString(),
       loggedAt: new Date().toISOString(),
