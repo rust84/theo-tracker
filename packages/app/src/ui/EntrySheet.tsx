@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { EntryAudit } from '../audit'
 import type { StoredEvent } from '../db'
+import { displayName, formatAuditTimestamp } from '../display'
 
 type EntrySheetProps = {
   event: StoredEvent
@@ -26,10 +27,10 @@ function formatAuditLine(audit: EntryAudit | undefined): string {
   return [
     audit.creator === undefined
       ? undefined
-      : `Created by ${audit.creator.author} at ${audit.creator.loggedAt}`,
+      : `Created by ${displayName(audit.creator.author)} at ${formatAuditTimestamp(audit.creator.loggedAt)}`,
     audit.modifier === undefined
       ? undefined
-      : `Last modified by ${audit.modifier.author} at ${audit.modifier.loggedAt}`,
+      : `Last modified by ${displayName(audit.modifier.author)} at ${formatAuditTimestamp(audit.modifier.loggedAt)}`,
   ]
     .filter((part): part is string => part !== undefined)
     .join(' · ')
