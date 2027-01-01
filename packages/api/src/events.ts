@@ -14,6 +14,7 @@ interface EventRow {
   logged_at: Date | string
   tombstoned: boolean
   details: AppEvent['details'] | null
+  replaces_id: string | null
   seq: string | number
 }
 
@@ -34,6 +35,9 @@ function toWireEvent(row: EventRow): WireEvent {
   }
   if (row.details !== null && row.details !== undefined) {
     event.details = row.details
+  }
+  if (row.replaces_id !== null && row.replaces_id !== undefined) {
+    event.replacesId = row.replaces_id
   }
   return event
 }
@@ -83,12 +87,13 @@ export function registerEventRoutes(app: Hono, deps: { db: Pool; config: Config 
             event.loggedAt,
             event.tombstoned,
             event.details === undefined ? null : JSON.stringify(event.details),
+            event.replacesId === undefined ? null : event.replacesId,
           )
-          return `($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}, $${offset + 5}, $${offset + 6}, $${offset + 7}, $${offset + 8})`
+          return `($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}, $${offset + 5}, $${offset + 6}, $${offset + 7}, $${offset + 8}, $${offset + 9})`
         })
 
         await client.query(
-          `INSERT INTO events (id, household_id, author, type, time, logged_at, tombstoned, details)
+          `INSERT INTO events (id, household_id, author, type, time, logged_at, tombstoned, details, replaces_id)
            VALUES ${placeholders.join(', ')}
            ON CONFLICT (id) DO UPDATE SET
              tombstoned = events.tombstoned OR EXCLUDED.tombstoned,
@@ -119,7 +124,7 @@ export function registerEventRoutes(app: Hono, deps: { db: Pool; config: Config 
     const since = parseCursor(c.req.query('since'))
     if (since === null) return c.json({ error: 'Invalid since cursor' }, 400)
     const result = await deps.db.query<EventRow>(
-      `SELECT id, household_id, author, type, time, logged_at, tombstoned, details, seq
+      `SELECT id, household_id, author, type, time, logged_at, tombstoned, details, replaces_id, seq
        FROM events
        WHERE household_id = $1 AND seq > $2
        ORDER BY seq`,
@@ -161,7 +166,7 @@ export function registerEventRoutes(app: Hono, deps: { db: Pool; config: Config 
         ticking = true
         try {
           const result = await deps.db.query<EventRow>(
-            `SELECT id, household_id, author, type, time, logged_at, tombstoned, details, seq
+            `SELECT id, household_id, author, type, time, logged_at, tombstoned, details, replaces_id, seq
              FROM events
              WHERE household_id = $1 AND seq > $2
              ORDER BY seq`,

@@ -154,6 +154,21 @@ it('is idempotent: re-posting the same batch returns the same seqs and adds no r
   expect(stored.rows[0].count).toBe(2)
 })
 
+it('persists replaces_id and preserves it on tombstone retries', async () => {
+  const original = makeEvent()
+  const correction = makeEvent({ replacesId: original.id })
+  await pushEvents([original, correction])
+
+  const retryReplacesId = randomUUID()
+  await pushEvents([{ ...correction, replacesId: retryReplacesId, tombstoned: true }])
+
+  const stored = await db!.query<{ replaces_id: string | null }>(
+    'SELECT replaces_id FROM events WHERE id = $1',
+    [correction.id],
+  )
+  expect(stored.rows).toEqual([{ replaces_id: original.id }])
+})
+
 it('pushing a tombstoned copy of a known id flips the stored row to tombstoned, one-way', async () => {
   const original = makeToiletEvent()
   const [live] = await pushEvents([original])
