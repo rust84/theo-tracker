@@ -227,6 +227,29 @@ it('handles a future-dated event without breaking grouping', () => {
     expect(await screen.findByText('07:10')).toBeTruthy()
   })
 
+  it('renders the correction form inside the selected entry row after its button', async () => {
+    await addPendingEvent(makeEvent())
+    render(
+      <Timeline
+        onOpen={() => undefined}
+        editor={{
+          eventId: wakeId,
+          onCorrect: () => undefined,
+          onDelete: () => undefined,
+          onCancel: () => undefined,
+        }}
+      />,
+    )
+
+    const entry = await screen.findByRole('button', { name: '06:50 Nap' })
+    const heading = screen.getByRole('heading', { name: 'Correct entry' })
+    const form = heading.closest('form')
+
+    expect(form).not.toBeNull()
+    expect(entry.nextElementSibling).toBe(form)
+    expect(heading.closest('li')).toBe(entry.closest('li'))
+  })
+
   it('correction on a tombstoned row is a no-op', async () => {
     const original = makeWireEvent({
       id: correctionId,

@@ -90,6 +90,18 @@ it('opening a timeline entry closes the place picker', async () => {
   expect(container.querySelector('main')?.textContent).not.toContain('Nap')
 }, 15000)
 
+it('renders the correction sheet inside the selected timeline row', async () => {
+  await addPendingEvent(pooEvent())
+  const { container } = render(<App />)
+  const entry = await screen.findByRole('button', { name: /07:30/ })
+  fireEvent.click(entry)
+
+  const heading = await screen.findByRole('heading', { name: 'Correct entry' })
+
+  expect(heading.closest('li')).toBe(entry.closest('li'))
+  expect(container.querySelector('main > form')).toBeNull()
+})
+
 it('closes the correction sheet when the selected row is tombstoned', async () => {
   await openCorrectionSheet()
   const event = pooEvent()
