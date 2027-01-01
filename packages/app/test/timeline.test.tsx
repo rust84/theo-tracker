@@ -150,12 +150,13 @@ it('handles a future-dated event without breaking grouping', () => {
       syncState: 'pending',
     })
     expect(tombstone?.seq).toBeUndefined()
-    expect(tombstone?.author).toBeUndefined()
+    expect(tombstone?.author).toBe('alice')
 
     const replacement = rows.find((event) => event.id !== original.id)
     expect(replacement).toBeDefined()
     if (replacement === undefined) throw new Error('replacement was not written')
     expect(replacement).toMatchObject({
+      replacesId: original.id,
       type: original.type,
       details: original.details,
       time: corrected.toISOString(),
@@ -167,6 +168,51 @@ it('handles a future-dated event without breaking grouping', () => {
     expect(replacement.author).toBeUndefined()
     expect(Date.parse(replacement.loggedAt)).toBeGreaterThanOrEqual(before)
     expect(Date.parse(replacement.loggedAt)).toBeLessThanOrEqual(Date.now())
+  })
+
+  it('keeps the creator audit line on a replacement before sync', async () => {
+    const original = makeWireEvent({
+      id: correctionId,
+      seq: 12,
+      author: 'alice',
+    })
+    await upsertPulled([original])
+
+    await replaceEventTime(original.id, new Date(2026, 11, 29, 9, 15))
+    const replacement = (await allEvents()).find((event) => event.id !== original.id)
+    if (replacement === undefined) throw new Error('replacement was not written')
+
+    render(
+      <Timeline
+        onOpen={() => undefined}
+        editor={{
+          eventId: replacement.id,
+          onCorrect: () => undefined,
+          onDelete: () => undefined,
+          onCancel: () => undefined,
+        }}
+      />,
+    )
+
+    expect(await screen.findByText(/Created by alice/)).toBeTruthy()
+    expect(screen.queryByText(/Last modified by/)).toBeNull()
+  })
+
+  it('preserves an existing correction link on the tombstone when correcting a replacement', async () => {
+    const original = makeWireEvent({
+      id: correctionId,
+      replacesId: wakeId,
+      seq: 12,
+      author: 'alice',
+    })
+    await upsertPulled([original])
+
+    await replaceEventTime(original.id, new Date(2026, 11, 29, 9, 15))
+
+    expect(await db.events.get(original.id)).toMatchObject({
+      tombstoned: true,
+      replacesId: wakeId,
+    })
   })
 
   it('delete marks the original tombstoned and pending, with no replacement', async () => {
@@ -187,7 +233,7 @@ it('handles a future-dated event without breaking grouping', () => {
       time: original.time,
     })
     expect(tombstone?.seq).toBeUndefined()
-    expect(tombstone?.author).toBeUndefined()
+    expect(tombstone?.author).toBe('alice')
   })
 
   it('timeline re-renders when a pulled event is upserted', async () => {
@@ -207,6 +253,64 @@ it('handles a future-dated event without breaking grouping', () => {
     })
 
     expect(await screen.findByText('07:10')).toBeTruthy()
+  })
+
+  it('renders the correction form inside the selected entry row after its button', async () => {
+    await addPendingEvent(makeEvent())
+    render(
+      <Timeline
+        onOpen={() => undefined}
+        editor={{
+          eventId: wakeId,
+          onCorrect: () => undefined,
+          onDelete: () => undefined,
+          onCancel: () => undefined,
+        }}
+      />,
+    )
+
+    const entry = await screen.findByRole('button', { name: '06:50 Nap' })
+    const heading = screen.getByRole('heading', { name: 'Correct entry' })
+    const form = heading.closest('form')
+
+    expect(form).not.toBeNull()
+    expect(entry.nextElementSibling).toBe(form)
+    expect(heading.closest('li')).toBe(entry.closest('li'))
+  })
+
+  it('shows audit details only when the selected entry has audit data', async () => {
+    const original = makeWireEvent({
+      id: correctionId,
+      time: localTime(29, 9, 0),
+      loggedAt: localTime(29, 9, 0),
+      tombstoned: true,
+      seq: 12,
+      author: 'alice',
+    })
+    const correction = makeWireEvent({
+      id: pulledId,
+      replacesId: original.id,
+      time: localTime(29, 9, 15),
+      loggedAt: localTime(29, 9, 15),
+      seq: 13,
+      author: 'bob',
+    })
+    await upsertPulled([original, correction])
+    await addPendingEvent(makeEvent())
+    const editor = (eventId: string) => ({
+      eventId,
+      onCorrect: () => undefined,
+      onDelete: () => undefined,
+      onCancel: () => undefined,
+    })
+
+    const view = render(<Timeline onOpen={() => undefined} editor={editor(wakeId)} />)
+    expect(await screen.findByRole('heading', { name: 'Correct entry' })).toBeTruthy()
+    expect(screen.queryByText(/Created by|Last modified by/)).toBeNull()
+
+    view.rerender(<Timeline onOpen={() => undefined} editor={editor(pulledId)} />)
+    expect(await screen.findByText(/Created by alice/)).toBeTruthy()
+    expect(screen.getByText(/Last modified by bob/)).toBeTruthy()
   })
 
   it('correction on a tombstoned row is a no-op', async () => {

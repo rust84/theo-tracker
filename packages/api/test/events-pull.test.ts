@@ -219,6 +219,21 @@ it('includes tombstoned events in pulls and parses their details', async () => {
   expect(typeof body.events[0].seq).toBe('number')
 })
 
+it('returns replacesId for correction links and omits it when no link is stored', async () => {
+  const original = makeEvent()
+  const correction = makeEvent({ replacesId: original.id })
+  const unlinked = makeEvent()
+  await pushEvents([correction, unlinked])
+
+  const response = await getEvents(0)
+
+  expect(response.status).toBe(200)
+  const body = (await response.json()) as { events: WireEvent[]; cursor: number }
+  const eventsById = new Map(body.events.map((event) => [event.id, event]))
+  expect(eventsById.get(correction.id)?.replacesId).toBe(original.id)
+  expect(eventsById.get(unlinked.id)).not.toHaveProperty('replacesId')
+})
+
 it('empty range returns cursor == since and no events', async () => {
   const [saved] = await pushEvents([makeEvent()])
 

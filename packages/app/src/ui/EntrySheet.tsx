@@ -1,8 +1,10 @@
 import { useState } from 'react'
+import type { EntryAudit } from '../audit'
 import type { StoredEvent } from '../db'
 
 type EntrySheetProps = {
   event: StoredEvent
+  audit?: EntryAudit
   onCorrect: (newTime: string) => void
   onDelete: () => void
   onCancel: () => void
@@ -19,9 +21,24 @@ function toDateTimeLocal(value: string): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-export function EntrySheet({ event, onCorrect, onDelete, onCancel }: EntrySheetProps) {
+function formatAuditLine(audit: EntryAudit | undefined): string {
+  if (audit === undefined) return ''
+  return [
+    audit.creator === undefined
+      ? undefined
+      : `Created by ${audit.creator.author} at ${audit.creator.loggedAt}`,
+    audit.modifier === undefined
+      ? undefined
+      : `Last modified by ${audit.modifier.author} at ${audit.modifier.loggedAt}`,
+  ]
+    .filter((part): part is string => part !== undefined)
+    .join(' · ')
+}
+
+export function EntrySheet({ event, audit, onCorrect, onDelete, onCancel }: EntrySheetProps) {
   const [newTime, setNewTime] = useState(() => toDateTimeLocal(event.time))
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const auditLine = formatAuditLine(audit)
 
   return (
     <form
@@ -32,6 +49,7 @@ export function EntrySheet({ event, onCorrect, onDelete, onCancel }: EntrySheetP
       }}
     >
       <h2 className="text-lg font-bold text-ink">Correct entry</h2>
+      {auditLine !== '' && <p className="text-xs text-ink/70">{auditLine}</p>}
       <label htmlFor="entry-time" className="text-sm font-semibold text-ink">
         Time
       </label>

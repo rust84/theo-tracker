@@ -1,12 +1,20 @@
 import type { ToiletPlace } from '@theo/shared'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { ReactElement } from 'react'
+import { entryAudit } from '../audit'
 import { allEvents, type StoredEvent } from '../db'
 import { groupEventsByDay } from '../insights'
+import { EntrySheet } from './EntrySheet'
 import { AteIcon, PeeIcon, PooIcon, WalkIcon, WokeIcon } from './icons'
 
 type TimelineProps = {
   onOpen: (event: StoredEvent) => void
+  editor?: {
+    eventId: string
+    onCorrect: (newTime: string) => void
+    onDelete: () => void
+    onCancel: () => void
+  }
 }
 
 const placeLabels: Record<ToiletPlace, string> = {
@@ -57,7 +65,7 @@ function placeFor(event: StoredEvent): ToiletPlace | undefined {
   return 'place' in details ? details.place : undefined
 }
 
-export function Timeline({ onOpen }: TimelineProps) {
+export function Timeline({ onOpen, editor }: TimelineProps) {
   const events = useLiveQuery(() => allEvents(), [])
 
   if (events === undefined) return <p>Loading entries…</p>
@@ -100,6 +108,15 @@ export function Timeline({ onOpen }: TimelineProps) {
                       </span>
                     )}
                   </button>
+                  {editor !== undefined && editor.eventId === event.id && (
+                    <EntrySheet
+                      event={event}
+                      audit={entryAudit(events, event)}
+                      onCorrect={editor.onCorrect}
+                      onDelete={editor.onDelete}
+                      onCancel={editor.onCancel}
+                    />
+                  )}
                 </li>
               )
             })}

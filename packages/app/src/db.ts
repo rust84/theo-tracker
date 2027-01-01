@@ -61,6 +61,15 @@ export async function upsertPulled(events: WireEvent[]): Promise<number> {
         event.seq > stored.seq
       ) {
         await db.events.put({ ...event, syncState: 'synced' })
+      } else if (
+        stored !== undefined &&
+        event.seq === stored.seq &&
+        stored.author === undefined &&
+        event.author !== undefined
+      ) {
+        // The push response stores seq before the authored pull arrives.
+        // Fill only the missing author; other equal-seq copies stay unchanged.
+        await db.events.update(stored.id, { author: event.author })
       }
     }
 

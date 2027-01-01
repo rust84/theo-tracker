@@ -1,7 +1,7 @@
 import type { AppEvent } from '@theo/shared'
 import { db, type StoredEvent } from './db'
 
-function tombstone(stored: StoredEvent): AppEvent & { syncState: 'pending' } {
+function tombstone(stored: StoredEvent): StoredEvent & { syncState: 'pending' } {
   const event: AppEvent = {
     id: stored.id,
     type: stored.type,
@@ -10,10 +10,15 @@ function tombstone(stored: StoredEvent): AppEvent & { syncState: 'pending' } {
     tombstoned: true,
   }
   if (stored.details !== undefined) event.details = stored.details
+  if (stored.replacesId !== undefined) event.replacesId = stored.replacesId
 
-  // Put a clean local row: server seq/author/household fields must not leak
-  // into the pending outbox entry.
-  return { ...event, syncState: 'pending' }
+  // Keep the author locally for audit; toAppEvent strips server-only fields
+  // from the pending wire snapshot.
+  return {
+    ...event,
+    ...(stored.author === undefined ? {} : { author: stored.author }),
+    syncState: 'pending',
+  }
 }
 
 export async function replaceEventTime(id: string, newTime: Date): Promise<void> {
@@ -28,6 +33,7 @@ export async function replaceEventTime(id: string, newTime: Date): Promise<void>
 
     const replacement: AppEvent = {
       id: crypto.randomUUID(),
+      replacesId: stored.id,
       type: stored.type,
       time: newTime.toISOString(),
       loggedAt: new Date().toISOString(),

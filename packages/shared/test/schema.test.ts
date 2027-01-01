@@ -7,6 +7,11 @@ const validWire = { id: '7c9e1234-1234-4234-8234-123456789012', type: 'toilet', 
 
 describe('shared event schema', () => {
   it('accepts a valid wire event', () => expect(() => wireEventSchema.parse(validWire)).not.toThrow())
+  it('preserves a valid correction link and rejects a non-UUID', () => {
+    const replacesId = '7c9e1234-1234-4234-8234-123456789013'
+    expect(wireEventSchema.parse({ ...validWire, replacesId }).replacesId).toBe(replacesId)
+    expect(() => wireEventSchema.parse({ ...validWire, replacesId: 'not-a-uuid' })).toThrow()
+  })
   it('accepts a walk wire event without details', () =>
     expect(() => wireEventSchema.parse({ ...validWire, type: 'walk', details: undefined })).not.toThrow())
   it('rejects an unknown place', () =>

@@ -6,6 +6,7 @@ name: CI
       - main
     tags:
       - "v*"
+  pull_request:
 
 permissions:
   contents: read
@@ -72,7 +73,7 @@ jobs:
           context: .
           file: packages/api/Dockerfile
           push: true
-          tags: "ghcr.io/rust84/theo-api:${{ github.ref_name }}"
+          tags: "ghcr.io/rust84/theo-api:${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref_name }}"
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -100,6 +101,6 @@ jobs:
           context: .
           file: packages/app/Dockerfile
           push: true
-          tags: "ghcr.io/rust84/theo-web:${{ github.ref_name }}"
+          tags: "ghcr.io/rust84/theo-web:${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref_name }}"
           cache-from: type=gha
           cache-to: type=gha,mode=max

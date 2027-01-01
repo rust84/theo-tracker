@@ -3,6 +3,7 @@ import type { AppEvent, WireEvent } from './event'
 
 const eventFields = {
   id: z.uuid(),
+  replacesId: z.uuid().optional(),
   time: z.iso.datetime(),
   loggedAt: z.iso.datetime(),
   tombstoned: z.boolean(),

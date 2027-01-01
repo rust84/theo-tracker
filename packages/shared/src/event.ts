@@ -13,6 +13,7 @@ export interface FeedDetails {
 
 export interface AppEvent {
   id: string
+  replacesId?: string
   type: EventType
   time: string
   loggedAt: string

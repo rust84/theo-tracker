@@ -166,6 +166,19 @@ describe('event repository', () => {
     })
   })
 
+  it('an equal-seq live pull fills a missing author', async () => {
+    await addPendingEvent(makeAppEvent())
+    await markSynced([wakeId], { [wakeId]: 4 })
+
+    await upsertPulled([makeWireEvent({ seq: 4, author: 'alice' })])
+
+    expect(await db.events.get(wakeId)).toMatchObject({
+      seq: 4,
+      author: 'alice',
+      syncState: 'synced',
+    })
+  })
+
   it('an equal-seq tombstone still wins', async () => {
     await upsertPulled([makeWireEvent({ seq: 4 })])
 

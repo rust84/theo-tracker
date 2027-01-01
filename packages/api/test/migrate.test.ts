@@ -44,6 +44,18 @@ describe('runMigrations', () => {
     expect(result.rows.map((row) => row.table_name).sort()).toEqual(['events', 'households'])
   })
 
+  it('adds a nullable replaces_id column to events', async () => {
+    const result = await db!.query<{ column_name: string; is_nullable: string }>(`
+      SELECT column_name, is_nullable
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'events'
+        AND column_name = 'replaces_id'
+    `)
+
+    expect(result.rows).toEqual([{ column_name: 'replaces_id', is_nullable: 'YES' }])
+  })
+
   it('does not reapply migrations on a second run', async () => {
     const before = await db!.query<{ count: number }>(
       'SELECT count(*)::int AS count FROM schema_migrations',
