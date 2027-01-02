@@ -297,6 +297,19 @@ it('rejects a wake event carrying details', async () => {
   expect(response.status).toBe(400)
 })
 
+it('saves a sleep event and rejects one with details', async () => {
+  const sleep = makeEvent({ type: 'sleep' })
+  const saved = await pushEvents([sleep])
+  expect(saved.map(({ id }) => id)).toEqual([sleep.id])
+  const stored = await db!.query<{ type: string }>('SELECT type FROM events WHERE id = $1', [sleep.id])
+  expect(stored.rows[0]?.type).toBe('sleep')
+
+  const rejected = await postBatch({
+    events: [makeEvent({ type: 'sleep', details: { kind: 'poo', place: 'outside' } })],
+  })
+  expect(rejected.status).toBe(400)
+})
+
 it('rejects a toilet event without details', async () => {
   const event = makeEvent({ type: 'toilet' })
 
