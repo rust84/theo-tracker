@@ -94,6 +94,22 @@ export function WokeIcon({ size = 30 }: IconProps) {
   )
 }
 
+export function SleepIcon({ size = 30 }: IconProps) {
+  return (
+    <svg {...iconProps(size)}>
+      <path
+        d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"
+        fill="#F2C879"
+        stroke="#8B5E34"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <circle cx="18" cy="5" r="1.1" fill="#E8A161" />
+      <circle cx="21" cy="8.5" r="0.8" fill="#E8A161" />
+    </svg>
+  )
+}
+
 export function WalkIcon({ size = 30 }: IconProps) {
   return (
     <svg {...iconProps(size)}>

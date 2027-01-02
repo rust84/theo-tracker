@@ -44,6 +44,23 @@ export function pooedToday(events: StoredEvent[], now: Date): boolean {
   })
 }
 
+export function sleepState(events: StoredEvent[]): 'asleep' | 'awake' {
+  let latest: StoredEvent | undefined
+  let latestTime = -Infinity
+
+  for (const event of events) {
+    if (event.tombstoned || (event.type !== 'sleep' && event.type !== 'wake')) continue
+    const time = Date.parse(event.time)
+    if (!Number.isFinite(time)) continue
+    if (time > latestTime) {
+      latestTime = time
+      latest = event
+    }
+  }
+
+  return latest?.type === 'sleep' ? 'asleep' : 'awake'
+}
+
 export function groupEventsByDay(events: StoredEvent[], now: Date): DayGroup[] {
   const buckets = new Map<string, DayBucket>()
 
