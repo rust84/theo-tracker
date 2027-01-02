@@ -132,7 +132,7 @@ export function LogButtons({ onLogged }: LogButtonsProps) {
         className={`${buttonClass} col-span-2 ${buttonStyles.sleep.className} ${
           pending !== null || acknowledged === 'sleep' ? 'disabled:opacity-60' : ''
         } ${acknowledged === 'sleep' ? 'ring-2 ring-honey' : ''}`}
-        disabled={pending !== null || acknowledged === 'sleep'}
+        disabled={events === undefined || pending !== null || acknowledged === 'sleep'}
         onClick={() => void record(makeEvent(asleep ? 'wake' : 'sleep'), 'sleep')}
       >
         {asleep ? <WokeIcon /> : <SleepIcon />}
