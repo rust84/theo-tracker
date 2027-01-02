@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { AteIcon, PeeIcon, PooIcon, WokeIcon } from '../src/ui/icons'
+import { AteIcon, PeeIcon, PooIcon, SleepIcon, WokeIcon } from '../src/ui/icons'
 
 describe('warm icon set', () => {
-  it('renders the four icons as decorative svg', () => {
-    for (const Icon of [PeeIcon, PooIcon, AteIcon, WokeIcon]) {
+  it('renders the icon set as decorative svg', () => {
+    for (const Icon of [PeeIcon, PooIcon, AteIcon, WokeIcon, SleepIcon]) {
       const { container, unmount } = render(<Icon />)
       const svg = container.querySelector('svg')
       expect(svg).not.toBeNull()

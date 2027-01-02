@@ -5,7 +5,7 @@ import React from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from '../src/App'
 import { addPendingEvent, db, upsertPulled } from '../src/db'
-import { deleteEvent, replaceEventTime } from '../src/events-ui'
+import { deleteEvent, replaceEvent } from '../src/events-ui'
 import { startLiveUpdates } from '../src/sync'
 
 vi.mock('../src/sync', () => ({
@@ -14,12 +14,12 @@ vi.mock('../src/sync', () => ({
 }))
 
 vi.mock('../src/events-ui', () => ({
-  replaceEventTime: vi.fn(),
+  replaceEvent: vi.fn(),
   deleteEvent: vi.fn(),
 }))
 
 const startLiveUpdatesMock = vi.mocked(startLiveUpdates)
-const replaceEventTimeMock = vi.mocked(replaceEventTime)
+const replaceEventMock = vi.mocked(replaceEvent)
 const deleteEventMock = vi.mocked(deleteEvent)
 
 function localTime(hour: number, minute: number): string {
@@ -49,9 +49,9 @@ beforeEach(async () => {
   await db.events.clear()
   await db.meta.clear()
   startLiveUpdatesMock.mockClear()
-  replaceEventTimeMock.mockReset()
+  replaceEventMock.mockReset()
   deleteEventMock.mockReset()
-  replaceEventTimeMock.mockResolvedValue(undefined)
+  replaceEventMock.mockResolvedValue(undefined)
   deleteEventMock.mockResolvedValue(undefined)
 })
 
@@ -86,8 +86,7 @@ it('opening a timeline entry closes the place picker', async () => {
 
   fireEvent.click(timelineEntry)
   expect(await screen.findByText('Correct entry')).toBeTruthy()
-  console.log('DBG-POST-SHEET:', screen.getAllByRole('button').map(b => b.getAttribute('aria-label') || b.textContent).join(' | '), '|| hidden-wrapper:', !!container.querySelector('main .hidden'))
-  expect(container.querySelector('main')?.textContent).not.toContain('Nap')
+  expect(container.querySelector('main')?.textContent).not.toContain('Sleep')
 }, 15000)
 
 it('renders the correction sheet inside the selected timeline row', async () => {
@@ -135,7 +134,7 @@ it('schedules a rollover at the next local midnight', () => {
 
 it('logs correction write failures with an operation label', async () => {
   const error = new Error('write failed')
-  replaceEventTimeMock.mockRejectedValueOnce(error)
+  replaceEventMock.mockRejectedValueOnce(error)
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
 
   try {
@@ -155,7 +154,7 @@ it('cancel closes the correction sheet without writing', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
   await waitFor(() => expect(screen.queryByLabelText('Time')).toBeNull())
-  expect(replaceEventTimeMock).not.toHaveBeenCalled()
+  expect(replaceEventMock).not.toHaveBeenCalled()
   expect(deleteEventMock).not.toHaveBeenCalled()
 })
 

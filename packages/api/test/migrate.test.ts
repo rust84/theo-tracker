@@ -69,4 +69,13 @@ describe('runMigrations', () => {
     )
     expect(after.rows[0].count).toBe(before.rows[0].count)
   })
+
+  it("allows 'sleep' in the events type check", async () => {
+    const result = await db!.query<{ constraint_definition: string }>(`
+      SELECT pg_get_constraintdef(oid) AS constraint_definition
+      FROM pg_constraint
+      WHERE conname = 'events_type_check'
+    `)
+    expect(result.rows[0]?.constraint_definition).toContain("'sleep'")
+  })
 })

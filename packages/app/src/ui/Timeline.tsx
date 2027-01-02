@@ -5,13 +5,13 @@ import { entryAudit } from '../audit'
 import { allEvents, type StoredEvent } from '../db'
 import { groupEventsByDay } from '../insights'
 import { EntrySheet } from './EntrySheet'
-import { AteIcon, PeeIcon, PooIcon, WalkIcon, WokeIcon } from './icons'
+import { AteIcon, PeeIcon, PooIcon, SleepIcon, WalkIcon, WokeIcon } from './icons'
 
 type TimelineProps = {
   onOpen: (event: StoredEvent) => void
   editor?: {
     eventId: string
-    onCorrect: (newTime: string) => void
+    onCorrect: (newTime: string, newType?: 'sleep' | 'wake') => void
     onDelete: () => void
     onCancel: () => void
   }
@@ -40,7 +40,8 @@ function formatTime(value: string): string {
 
 function typeLabel(event: StoredEvent): string {
   if (event.type === 'feed') return 'Ate'
-  if (event.type === 'wake') return 'Nap'
+  if (event.type === 'wake') return 'Woke'
+  if (event.type === 'sleep') return 'Slept'
   if (event.type === 'walk') return 'Walk'
   const details = event.details
   if (details !== undefined && 'kind' in details) return details.kind === 'poo' ? 'Poo' : 'Pee'
@@ -50,6 +51,7 @@ function typeLabel(event: StoredEvent): string {
 function iconFor(event: StoredEvent): ReactElement {
   if (event.type === 'feed') return <AteIcon size={17} />
   if (event.type === 'wake') return <WokeIcon size={17} />
+  if (event.type === 'sleep') return <SleepIcon size={17} />
   if (event.type === 'walk') return <WalkIcon size={17} />
   const details = event.details
   return details !== undefined && 'kind' in details && details.kind === 'poo' ? (
