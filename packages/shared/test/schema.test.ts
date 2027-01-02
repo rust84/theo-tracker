@@ -33,4 +33,13 @@ describe('shared event schema', () => {
     expect(e).toMatchObject({ id: 'fixed-id', type: 'wake', tombstoned: false,
       time: '2026-12-29T06:50:00.000Z', loggedAt: '2026-12-29T06:50:00.000Z' })
   })
+  it('accepts a sleep wire event without details', () =>
+    expect(() => wireEventSchema.parse({ ...validWire, type: 'sleep', details: undefined })).not.toThrow())
+  it('rejects details on a sleep event', () =>
+    expect(() => wireEventSchema.parse({ ...validWire, type: 'sleep', details: { kind: 'poo', place: 'outside' } })).toThrow())
+  it('makeEvent stamps a sleep event like a wake event', () => {
+    const e = makeEvent('sleep', undefined, new Date('2027-01-02T06:50:00Z'), () => 'fixed-id')
+    expect(e).toMatchObject({ id: 'fixed-id', type: 'sleep', tombstoned: false,
+      time: '2027-01-02T06:50:00.000Z', loggedAt: '2027-01-02T06:50:00.000Z' })
+  })
 })

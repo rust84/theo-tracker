@@ -36,6 +36,12 @@ const wakeEventSchema = z.object({
   details: z.never().optional(),
 })
 
+const sleepEventSchema = z.object({
+  ...eventFields,
+  type: z.literal('sleep'),
+  details: z.never().optional(),
+})
+
 const walkEventSchema = z.object({
   ...eventFields,
   type: z.literal('walk'),
@@ -45,6 +51,7 @@ const walkEventSchema = z.object({
 const appEventSchema = z.discriminatedUnion('type', [
   toiletEventSchema,
   feedEventSchema,
+  sleepEventSchema,
   wakeEventSchema,
   walkEventSchema,
 ])
@@ -58,6 +65,7 @@ const wireFields = {
 export const wireEventSchema: z.ZodType<WireEvent> = z.discriminatedUnion('type', [
   toiletEventSchema.extend(wireFields),
   feedEventSchema.extend(wireFields),
+  sleepEventSchema.extend(wireFields),
   wakeEventSchema.extend(wireFields),
   walkEventSchema.extend(wireFields),
 ])
