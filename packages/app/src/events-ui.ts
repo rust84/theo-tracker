@@ -24,6 +24,8 @@ function tombstone(stored: StoredEvent): StoredEvent & { syncState: 'pending' } 
 // The editor's datetime-local input expresses time to the minute, so the
 // no-op guard compares at that same precision: a sub-minute difference is
 // inexpressible in the UI and must not trigger a replacement.
+// A datetime-local value picked in the local DST gap hour parses to a shifted instant, so an untouched save can compare unequal and write a replacement.
+// Harmless (append-only): worst case a fabricated 'Last modified by' line for that hour.
 function minuteLocal(value: string | Date): string {
   const date = typeof value === 'string' ? new Date(value) : value
   const pad = (part: number): string => String(part).padStart(2, '0')

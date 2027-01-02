@@ -86,6 +86,7 @@ export function EntrySheet({ event, audit, onCorrect, onDelete, onCancel }: Entr
         id="entry-time"
         name="time"
         type="datetime-local"
+        step={60}
         value={newTime}
         onChange={(changeEvent) => setNewTime(changeEvent.target.value)}
         required

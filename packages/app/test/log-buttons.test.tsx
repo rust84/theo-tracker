@@ -13,11 +13,12 @@ vi.mock('../src/sync', () => ({
 
 vi.mock('../src/db', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/db')>()
-  return { ...actual, addPendingEvent: vi.fn(actual.addPendingEvent) }
+  return { ...actual, addPendingEvent: vi.fn(actual.addPendingEvent), allEvents: vi.fn(actual.allEvents) }
 })
 
 const syncMock = vi.mocked(sync)
 const addPendingEventMock = vi.mocked(addPendingEvent)
+const allEventsMock = vi.mocked(allEvents)
 
 describe('logging UI', () => {
   beforeEach(async () => {
@@ -43,6 +44,24 @@ describe('logging UI', () => {
       'Sleep',
       'Walk',
     ])
+  })
+
+  it('disables the sleep/woke button until the live query resolves', async () => {
+    let resolveEvents!: (events: Awaited<ReturnType<typeof allEvents>>) => void
+    const pendingEvents = new Promise<Awaited<ReturnType<typeof allEvents>>>((resolve) => {
+      resolveEvents = resolve
+    })
+    allEventsMock.mockReturnValueOnce(pendingEvents)
+
+    render(<LogButtons />)
+
+    const sleepButton = screen.getByRole('button', { name: 'Sleep' }) as HTMLButtonElement
+    try {
+      expect(sleepButton.disabled).toBe(true)
+    } finally {
+      resolveEvents([])
+    }
+    await waitFor(() => expect(sleepButton.disabled).toBe(false))
   })
 
   it('pee → Outside writes a pending toilet event with place outside', async () => {
@@ -107,6 +126,7 @@ describe('logging UI', () => {
     const user = userEvent.setup()
     render(<LogButtons onLogged={() => undefined} />)
 
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Sleep' }) as HTMLButtonElement).disabled).toBe(false))
     await user.click(screen.getByRole('button', { name: 'Sleep' }))
 
     await waitFor(async () => {
@@ -179,6 +199,7 @@ describe('logging UI', () => {
     render(<LogButtons />)
 
     try {
+      await waitFor(() => expect((screen.getByRole('button', { name: 'Sleep' }) as HTMLButtonElement).disabled).toBe(false))
       await user.click(screen.getByRole('button', { name: 'Sleep' }))
 
       await waitFor(() => expect(addPendingEventMock).toHaveBeenCalledTimes(1))
@@ -194,6 +215,7 @@ describe('logging UI', () => {
     const user = userEvent.setup()
     render(<LogButtons />)
 
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Sleep' }) as HTMLButtonElement).disabled).toBe(false))
     await user.dblClick(screen.getByRole('button', { name: 'Sleep' }))
     await screen.findByRole('button', { name: 'Logged ✓' })
 
