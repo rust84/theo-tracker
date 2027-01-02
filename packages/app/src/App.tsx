@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { allEvents, type StoredEvent } from './db'
-import { deleteEvent, replaceEventTime } from './events-ui'
+import { deleteEvent, replaceEvent } from './events-ui'
 import { pooedToday } from './insights'
 import { startLiveUpdates, sync } from './sync'
 import { InstallHint } from './ui/InstallHint'
@@ -42,14 +42,14 @@ export default function App() {
     }
   }, [])
 
-  const correct = (newTime: string): void => {
+  const correct = (newTime: string, newType?: 'sleep' | 'wake'): void => {
     if (selected === null) return
     const corrected = new Date(newTime)
     if (!Number.isFinite(corrected.getTime())) return
 
     const event = selected
     setSelected(null)
-    void replaceEventTime(event.id, corrected)
+    void replaceEvent(event.id, corrected, newType)
       .then(() => {
         void sync().catch(() => undefined)
       })

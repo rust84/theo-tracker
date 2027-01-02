@@ -11,7 +11,7 @@ type TimelineProps = {
   onOpen: (event: StoredEvent) => void
   editor?: {
     eventId: string
-    onCorrect: (newTime: string) => void
+    onCorrect: (newTime: string, newType?: 'sleep' | 'wake') => void
     onDelete: () => void
     onCancel: () => void
   }

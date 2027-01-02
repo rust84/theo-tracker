@@ -21,7 +21,11 @@ function tombstone(stored: StoredEvent): StoredEvent & { syncState: 'pending' } 
   }
 }
 
-export async function replaceEventTime(id: string, newTime: Date): Promise<void> {
+export async function replaceEvent(
+  id: string,
+  newTime: Date,
+  newType?: 'sleep' | 'wake',
+): Promise<void> {
   if (!Number.isFinite(newTime.getTime())) throw new Error('Invalid correction time')
 
   await db.transaction('rw', db.events, async () => {
@@ -29,12 +33,19 @@ export async function replaceEventTime(id: string, newTime: Date): Promise<void>
     // A partner may have tombstoned the row while the sheet was open.
     if (stored === undefined || stored.tombstoned) return
 
+    // A save that changes neither time nor type writes nothing.
+    if (
+      (newType === undefined || newType === stored.type) &&
+      newTime.getTime() === Date.parse(stored.time)
+    )
+      return
+
     await db.events.put(tombstone(stored))
 
     const replacement: AppEvent = {
       id: crypto.randomUUID(),
       replacesId: stored.id,
-      type: stored.type,
+      type: newType ?? stored.type,
       time: newTime.toISOString(),
       loggedAt: new Date().toISOString(),
       tombstoned: false,
