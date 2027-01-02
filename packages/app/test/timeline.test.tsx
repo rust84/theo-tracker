@@ -86,6 +86,12 @@ describe('timeline', () => {
     expect(await screen.findByRole('button', { name: '08:05 Walk' })).toBeTruthy()
   })
 
+  it('renders a sleep entry with the Slept label', async () => {
+    await addPendingEvent(makeEvent({ type: 'sleep', time: localTime(29, 8, 5), loggedAt: localTime(29, 8, 5) }))
+    render(<Timeline onOpen={() => undefined} />)
+    expect(await screen.findByRole('button', { name: '08:05 Slept' })).toBeTruthy()
+  })
+
   it('excludes tombstoned events', async () => {
     await addPendingEvent(makeEvent({ id: wakeId, time: localTime(29, 8, 5) }))
     await addPendingEvent(
@@ -269,7 +275,7 @@ it('handles a future-dated event without breaking grouping', () => {
       />,
     )
 
-    const entry = await screen.findByRole('button', { name: '06:50 Nap' })
+    const entry = await screen.findByRole('button', { name: '06:50 Woke' })
     const heading = screen.getByRole('heading', { name: 'Correct entry' })
     const form = heading.closest('form')
 
