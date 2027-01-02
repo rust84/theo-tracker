@@ -1,9 +1,11 @@
 import { makeEvent } from '@theo/shared'
 import type { AppEvent, ToiletKind } from '@theo/shared'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState, type ReactElement } from 'react'
-import { addPendingEvent } from '../db'
+import { addPendingEvent, allEvents } from '../db'
+import { sleepState } from '../insights'
 import { sync } from '../sync'
-import { AteIcon, PeeIcon, PooIcon, WalkIcon, WokeIcon } from './icons'
+import { AteIcon, PeeIcon, PooIcon, SleepIcon, WalkIcon, WokeIcon } from './icons'
 import { AteSheet } from './AteSheet'
 import { PlacePicker } from './PlacePicker'
 
@@ -11,18 +13,18 @@ type LogButtonsProps = {
   onLogged?: () => void
 }
 
-type LogButton = 'pee' | 'poo' | 'ate' | 'woke' | 'walk'
+type LogButton = 'pee' | 'poo' | 'ate' | 'sleep' | 'walk'
 
 type ButtonStyle = {
   className: string
-  icon: ReactElement
+  icon?: ReactElement
 }
 
 const buttonStyles: Record<LogButton, ButtonStyle> = {
   pee: { className: 'bg-pee-soft', icon: <PeeIcon /> },
   poo: { className: 'bg-poo-soft', icon: <PooIcon /> },
   ate: { className: 'bg-ate-soft', icon: <AteIcon /> },
-  woke: { className: 'bg-woke-soft', icon: <WokeIcon /> },
+  sleep: { className: 'bg-woke-soft' },
   walk: { className: 'bg-woke-soft', icon: <WalkIcon /> },
 }
 
@@ -34,6 +36,8 @@ export function LogButtons({ onLogged }: LogButtonsProps) {
   const [acknowledged, setAcknowledged] = useState<LogButton | null>(null)
   const [pending, setPending] = useState<LogButton | null>(null)
   const pendingRef = useRef<LogButton | null>(null)
+  const events = useLiveQuery(() => allEvents(), [])
+  const asleep = events !== undefined && sleepState(events) === 'asleep'
 
   useEffect(() => {
     if (acknowledged === null) return
@@ -125,14 +129,14 @@ export function LogButtons({ onLogged }: LogButtonsProps) {
       </button>
       <button
         type="button"
-        className={`${buttonClass} col-span-2 ${buttonStyles.woke.className} ${
-          pending !== null || acknowledged === 'woke' ? 'disabled:opacity-60' : ''
-        } ${acknowledged === 'woke' ? 'ring-2 ring-honey' : ''}`}
-        disabled={pending !== null || acknowledged === 'woke'}
-        onClick={() => void record(makeEvent('wake'), 'woke')}
+        className={`${buttonClass} col-span-2 ${buttonStyles.sleep.className} ${
+          pending !== null || acknowledged === 'sleep' ? 'disabled:opacity-60' : ''
+        } ${acknowledged === 'sleep' ? 'ring-2 ring-honey' : ''}`}
+        disabled={pending !== null || acknowledged === 'sleep'}
+        onClick={() => void record(makeEvent(asleep ? 'wake' : 'sleep'), 'sleep')}
       >
-        {buttonStyles.woke.icon}
-        {acknowledged === 'woke' ? 'Logged ✓' : 'Nap'}
+        {asleep ? <WokeIcon /> : <SleepIcon />}
+        {acknowledged === 'sleep' ? 'Logged ✓' : asleep ? 'Woke' : 'Sleep'}
       </button>
       <button
         type="button"
