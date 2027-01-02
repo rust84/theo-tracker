@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { addPendingEvent, allEvents, db, pendingEvents, upsertPulled } from '../src/db'
-import { deleteEvent, replaceEventTime } from '../src/events-ui'
+import { deleteEvent, replaceEvent } from '../src/events-ui'
 import { groupEventsByDay } from '../src/insights'
 import { EntrySheet } from '../src/ui/EntrySheet'
 import { Timeline } from '../src/ui/Timeline'
@@ -144,7 +144,7 @@ it('handles a future-dated event without breaking grouping', () => {
     const corrected = new Date(2026, 11, 29, 9, 15)
     const before = Date.now()
 
-    await replaceEventTime(original.id, corrected)
+    await replaceEvent(original.id, corrected)
 
     const rows = await allEvents()
     expect(rows).toHaveLength(2)
@@ -184,7 +184,7 @@ it('handles a future-dated event without breaking grouping', () => {
     })
     await upsertPulled([original])
 
-    await replaceEventTime(original.id, new Date(2026, 11, 29, 9, 15))
+    await replaceEvent(original.id, new Date(2026, 11, 29, 9, 15))
     const replacement = (await allEvents()).find((event) => event.id !== original.id)
     if (replacement === undefined) throw new Error('replacement was not written')
 
@@ -213,12 +213,58 @@ it('handles a future-dated event without breaking grouping', () => {
     })
     await upsertPulled([original])
 
-    await replaceEventTime(original.id, new Date(2026, 11, 29, 9, 15))
+    await replaceEvent(original.id, new Date(2026, 11, 29, 9, 15))
 
     expect(await db.events.get(original.id)).toMatchObject({
       tombstoned: true,
       replacesId: wakeId,
     })
+  })
+
+  it('flipping a sleep entry to woke tombstones the original and writes a woke replacement', async () => {
+    const original = makeWireEvent({ id: correctionId, type: 'sleep', seq: 12, author: 'alice' })
+    await upsertPulled([original])
+
+    await replaceEvent(original.id, new Date(2026, 11, 29, 9, 15), 'wake')
+
+    const rows = await allEvents()
+    expect(rows).toHaveLength(2)
+    expect(await db.events.get(original.id)).toMatchObject({
+      type: 'sleep',
+      tombstoned: true,
+      syncState: 'pending',
+      author: 'alice',
+    })
+    const replacement = rows.find((event) => event.id !== original.id)
+    if (replacement === undefined) throw new Error('replacement was not written')
+    expect(replacement).toMatchObject({
+      replacesId: original.id,
+      type: 'wake',
+      tombstoned: false,
+      syncState: 'pending',
+      time: new Date(2026, 11, 29, 9, 15).toISOString(),
+    })
+  })
+
+  it('a flip with the time unchanged still replaces', async () => {
+    const original = makeWireEvent({ id: correctionId, type: 'sleep', seq: 12, author: 'alice' })
+    await upsertPulled([original])
+
+    await replaceEvent(original.id, new Date(original.time), 'wake')
+
+    expect(await allEvents()).toHaveLength(2)
+    expect(await db.events.get(original.id)).toMatchObject({ tombstoned: true })
+  })
+
+  it('saving with neither time nor type changed writes nothing', async () => {
+    const original = makeWireEvent({ id: correctionId, type: 'sleep', seq: 12, author: 'alice' })
+    await upsertPulled([original])
+
+    await replaceEvent(original.id, new Date(original.time))
+    await replaceEvent(original.id, new Date(original.time), 'sleep')
+
+    expect(await allEvents()).toHaveLength(1)
+    expect(await db.events.get(original.id)).toMatchObject({ tombstoned: false })
   })
 
   it('delete marks the original tombstoned and pending, with no replacement', async () => {
@@ -328,7 +374,7 @@ it('handles a future-dated event without breaking grouping', () => {
     })
     await upsertPulled([original])
 
-    await replaceEventTime(original.id, new Date(2026, 11, 29, 9, 15))
+    await replaceEvent(original.id, new Date(2026, 11, 29, 9, 15))
 
     expect(await allEvents()).toHaveLength(1)
     expect(await db.events.get(original.id)).toMatchObject({
@@ -381,7 +427,7 @@ it('handles a future-dated event without breaking grouping', () => {
 
   it('EntrySheet submits the corrected datetime-local value', () => {
     const onCorrect = vi.fn()
-    const event = makeEvent({ time: localTime(29, 9, 0) })
+    const event = makeEvent({ type: 'toilet', details: { kind: 'pee', place: 'outside' }, time: localTime(29, 9, 0) })
     render(<EntrySheet event={event} onCorrect={onCorrect} onDelete={() => undefined} onCancel={() => undefined} />)
 
     const input = screen.getByLabelText('Time') as HTMLInputElement
@@ -390,7 +436,94 @@ it('handles a future-dated event without breaking grouping', () => {
     fireEvent.change(input, { target: { value: '2026-12-29T09:15' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
-    expect(onCorrect).toHaveBeenCalledWith('2026-12-29T09:15')
+    expect(onCorrect).toHaveBeenCalledWith('2026-12-29T09:15', undefined)
+  })
+
+  it('shows a Sleep/Woke selector only on sleep and wake entries', async () => {
+    const sleep = makeWireEvent({ id: correctionId, type: 'sleep', seq: 12, author: 'alice' })
+    await upsertPulled([sleep])
+    render(
+      <Timeline
+        onOpen={() => undefined}
+        editor={{
+          eventId: sleep.id,
+          onCorrect: vi.fn(),
+          onDelete: () => undefined,
+          onCancel: () => undefined,
+        }}
+      />,
+    )
+
+    const wokeButton = await screen.findByRole('button', { name: 'Woke' })
+    expect(wokeButton.getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByRole('button', { name: 'Sleep' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('saving a flipped entry calls onCorrect with the new type', async () => {
+    const sleep = makeWireEvent({ id: correctionId, type: 'sleep', seq: 12, author: 'alice' })
+    await upsertPulled([sleep])
+    const onCorrect = vi.fn()
+    render(
+      <Timeline
+        onOpen={() => undefined}
+        editor={{
+          eventId: sleep.id,
+          onCorrect,
+          onDelete: () => undefined,
+          onCancel: () => undefined,
+        }}
+      />,
+    )
+
+    await screen.findByRole('button', { name: 'Woke' })
+    fireEvent.click(screen.getByRole('button', { name: 'Woke' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(onCorrect).toHaveBeenCalledWith(expect.any(String), 'wake')
+  })
+
+  it('renders no selector on a feed entry', async () => {
+    const feed = makeWireEvent({ id: correctionId, type: 'feed', seq: 12, author: 'alice' })
+    await upsertPulled([feed])
+    render(
+      <Timeline
+        onOpen={() => undefined}
+        editor={{
+          eventId: feed.id,
+          onCorrect: vi.fn(),
+          onDelete: () => undefined,
+          onCancel: () => undefined,
+        }}
+      />,
+    )
+    await screen.findByText('Correct entry')
+
+    expect(screen.queryByRole('button', { name: 'Sleep' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Woke' })).toBeNull()
+  })
+
+  it('keeps the creator audit line on a flipped replacement before sync', async () => {
+    const original = makeWireEvent({ id: correctionId, type: 'sleep', seq: 12, author: 'alice' })
+    await upsertPulled([original])
+
+    await replaceEvent(original.id, new Date(2026, 11, 29, 9, 15), 'wake')
+    const replacement = (await allEvents()).find((event) => event.id !== original.id)
+    if (replacement === undefined) throw new Error('replacement was not written')
+
+    render(
+      <Timeline
+        onOpen={() => undefined}
+        editor={{
+          eventId: replacement.id,
+          onCorrect: () => undefined,
+          onDelete: () => undefined,
+          onCancel: () => undefined,
+        }}
+      />,
+    )
+
+    expect(await screen.findByText(/Created by alice/)).toBeTruthy()
+    expect(screen.queryByText(/Last modified by/)).toBeNull()
   })
 
   it('EntrySheet cancel closes without correcting or deleting', () => {

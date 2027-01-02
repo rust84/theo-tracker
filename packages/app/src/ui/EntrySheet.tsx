@@ -6,7 +6,7 @@ import { displayName, formatAuditTimestamp } from '../display'
 type EntrySheetProps = {
   event: StoredEvent
   audit?: EntryAudit
-  onCorrect: (newTime: string) => void
+  onCorrect: (newTime: string, newType?: 'sleep' | 'wake') => void
   onDelete: () => void
   onCancel: () => void
 }
@@ -39,6 +39,10 @@ function formatAuditLine(audit: EntryAudit | undefined): string {
 export function EntrySheet({ event, audit, onCorrect, onDelete, onCancel }: EntrySheetProps) {
   const [newTime, setNewTime] = useState(() => toDateTimeLocal(event.time))
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const isSleepWake = event.type === 'sleep' || event.type === 'wake'
+  const [newType, setNewType] = useState<'sleep' | 'wake'>(() =>
+    event.type === 'sleep' || event.type === 'wake' ? event.type : 'sleep',
+  )
   const auditLine = formatAuditLine(audit)
 
   return (
@@ -46,11 +50,35 @@ export function EntrySheet({ event, audit, onCorrect, onDelete, onCancel }: Entr
       className="grid gap-3 rounded-2xl bg-honey/40 p-4"
       onSubmit={(submitEvent) => {
         submitEvent.preventDefault()
-        if (newTime !== '') onCorrect(newTime)
+        if (newTime !== '') onCorrect(newTime, isSleepWake ? newType : undefined)
       }}
     >
       <h2 className="text-lg font-bold text-ink">Correct entry</h2>
       {auditLine !== '' && <p className="text-xs text-ink/70">{auditLine}</p>}
+      {isSleepWake && (
+        <div className="flex gap-2" role="group" aria-label="Sleep or woke">
+          <button
+            type="button"
+            aria-pressed={newType === 'sleep'}
+            className={`rounded-xl border border-ink/30 px-3 py-2 text-ink ${
+              newType === 'sleep' ? 'bg-honey font-bold' : ''
+            }`}
+            onClick={() => setNewType('sleep')}
+          >
+            Sleep
+          </button>
+          <button
+            type="button"
+            aria-pressed={newType === 'wake'}
+            className={`rounded-xl border border-ink/30 px-3 py-2 text-ink ${
+              newType === 'wake' ? 'bg-honey font-bold' : ''
+            }`}
+            onClick={() => setNewType('wake')}
+          >
+            Woke
+          </button>
+        </div>
+      )}
       <label htmlFor="entry-time" className="text-sm font-semibold text-ink">
         Time
       </label>
