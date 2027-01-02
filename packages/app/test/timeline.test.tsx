@@ -267,6 +267,25 @@ it('handles a future-dated event without breaking grouping', () => {
     expect(await db.events.get(original.id)).toMatchObject({ tombstoned: false })
   })
 
+  it('a save that only drops sub-minute precision writes nothing', async () => {
+    // A freshly logged event carries milliseconds; the editor's datetime-local
+    // input submits minute precision, so an untouched save must not replace.
+    const original = makeWireEvent({
+      id: correctionId,
+      type: 'sleep',
+      time: new Date(2026, 11, 29, 9, 0, 0, 123).toISOString(),
+      loggedAt: new Date(2026, 11, 29, 9, 0, 0, 123).toISOString(),
+      seq: 12,
+      author: 'alice',
+    })
+    await upsertPulled([original])
+
+    await replaceEvent(original.id, new Date(2026, 11, 29, 9, 0))
+
+    expect(await allEvents()).toHaveLength(1)
+    expect(await db.events.get(original.id)).toMatchObject({ tombstoned: false })
+  })
+
   it('delete marks the original tombstoned and pending, with no replacement', async () => {
     const original = makeWireEvent({
       id: correctionId,
@@ -457,6 +476,26 @@ it('handles a future-dated event without breaking grouping', () => {
     const wokeButton = await screen.findByRole('button', { name: 'Woke' })
     expect(wokeButton.getAttribute('aria-pressed')).toBe('false')
     expect(screen.getByRole('button', { name: 'Sleep' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('defaults the selector to the event type on a wake entry', async () => {
+    const wake = makeWireEvent({ id: correctionId, type: 'wake', seq: 12, author: 'alice' })
+    await upsertPulled([wake])
+    render(
+      <Timeline
+        onOpen={() => undefined}
+        editor={{
+          eventId: wake.id,
+          onCorrect: vi.fn(),
+          onDelete: () => undefined,
+          onCancel: () => undefined,
+        }}
+      />,
+    )
+
+    const sleepButton = await screen.findByRole('button', { name: 'Sleep' })
+    expect(sleepButton.getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByRole('button', { name: 'Woke' }).getAttribute('aria-pressed')).toBe('true')
   })
 
   it('saving a flipped entry calls onCorrect with the new type', async () => {
