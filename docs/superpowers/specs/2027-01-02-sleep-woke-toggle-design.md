@@ -1,8 +1,8 @@
 # Sleep/Woke Toggle (design)
 
 Date: 2027-01-02
-Status: short design, presented for approval (inferred toggle picked in
-conversation)
+Status: approved (inferred toggle picked in conversation); implementation
+plan: `docs/superpowers/plans/2027-01-02-sleep-woke-toggle.md`
 
 ## Intent and why
 
