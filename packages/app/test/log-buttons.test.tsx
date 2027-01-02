@@ -3,7 +3,7 @@ import React from 'react'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { addPendingEvent, allEvents, db } from '../src/db'
+import { addPendingEvent, allEvents, db, upsertPulled } from '../src/db'
 import { sync } from '../src/sync'
 import { LogButtons } from '../src/ui/LogButtons'
 
@@ -40,7 +40,7 @@ describe('logging UI', () => {
       'Pee',
       'Poo',
       'Ate',
-      'Nap',
+      'Sleep',
       'Walk',
     ])
   })
@@ -103,20 +103,56 @@ describe('logging UI', () => {
     expect(event).toMatchObject({ syncState: 'pending' })
   })
 
-  it('wake writes a wake event immediately (no sheet)', async () => {
+  it('sleep writes a sleep event immediately (no sheet)', async () => {
     const user = userEvent.setup()
     render(<LogButtons onLogged={() => undefined} />)
 
-    await user.click(screen.getByRole('button', { name: 'Nap' }))
+    await user.click(screen.getByRole('button', { name: 'Sleep' }))
 
     await waitFor(async () => {
       expect(await allEvents()).toHaveLength(1)
     })
     const [event] = await allEvents()
-    expect(event.type).toBe('wake')
+    expect(event.type).toBe('sleep')
     expect(event.details).toBeUndefined()
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
     expect(syncMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('woke writes a wake event while he is asleep', async () => {
+    const user = userEvent.setup()
+    await addPendingEvent({
+      id: '51000000-0000-4000-8000-000000000001',
+      type: 'sleep',
+      time: new Date().toISOString(),
+      loggedAt: new Date().toISOString(),
+      tombstoned: false,
+    })
+    render(<LogButtons onLogged={() => undefined} />)
+
+    await user.click(await screen.findByRole('button', { name: 'Woke' }))
+
+    await waitFor(async () => {
+      expect((await allEvents()).filter((event) => event.type === 'wake')).toHaveLength(1)
+    })
+  })
+
+  it('a pulled partner sleep flips the button to Woke', async () => {
+    render(<LogButtons />)
+    expect(await screen.findByRole('button', { name: 'Sleep' })).toBeTruthy()
+
+    await upsertPulled([{
+      id: '52000000-0000-4000-8000-000000000002',
+      type: 'sleep',
+      time: new Date().toISOString(),
+      loggedAt: new Date().toISOString(),
+      tombstoned: false,
+      seq: 1,
+      author: 'alice',
+      householdId: 'theo',
+    }])
+
+    expect(await screen.findByRole('button', { name: 'Woke' })).toBeTruthy()
   })
 
   it('walk writes a walk event immediately (no sheet)', async () => {
@@ -143,7 +179,7 @@ describe('logging UI', () => {
     render(<LogButtons />)
 
     try {
-      await user.click(screen.getByRole('button', { name: 'Nap' }))
+      await user.click(screen.getByRole('button', { name: 'Sleep' }))
 
       await waitFor(() => expect(addPendingEventMock).toHaveBeenCalledTimes(1))
       expect(syncMock).not.toHaveBeenCalled()
@@ -154,11 +190,11 @@ describe('logging UI', () => {
     }
   })
 
-  it('ignores a fast second Nap tap', async () => {
+  it('ignores a fast second Sleep tap', async () => {
     const user = userEvent.setup()
     render(<LogButtons />)
 
-    await user.dblClick(screen.getByRole('button', { name: 'Nap' }))
+    await user.dblClick(screen.getByRole('button', { name: 'Sleep' }))
     await screen.findByRole('button', { name: 'Logged ✓' })
 
     expect(addPendingEventMock).toHaveBeenCalledTimes(1)
