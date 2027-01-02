@@ -21,6 +21,15 @@ function tombstone(stored: StoredEvent): StoredEvent & { syncState: 'pending' } 
   }
 }
 
+// The editor's datetime-local input expresses time to the minute, so the
+// no-op guard compares at that same precision: a sub-minute difference is
+// inexpressible in the UI and must not trigger a replacement.
+function minuteLocal(value: string | Date): string {
+  const date = typeof value === 'string' ? new Date(value) : value
+  const pad = (part: number): string => String(part).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
 export async function replaceEvent(
   id: string,
   newTime: Date,
@@ -33,10 +42,11 @@ export async function replaceEvent(
     // A partner may have tombstoned the row while the sheet was open.
     if (stored === undefined || stored.tombstoned) return
 
-    // A save that changes neither time nor type writes nothing.
+    // A save that changes neither time nor type writes nothing. Compare at
+    // the minute precision the editor's datetime-local input can express.
     if (
       (newType === undefined || newType === stored.type) &&
-      newTime.getTime() === Date.parse(stored.time)
+      minuteLocal(newTime) === minuteLocal(stored.time)
     )
       return
 
